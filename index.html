@@ -2,43 +2,47 @@
 <html lang="ja">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0a101d">
   <meta name="description" content="太陽系の惑星を探索する、千葉工業大学天文研究部の軌道シミュレーター。">
-  <title>ATLAS | 太陽系シミュレーター</title>
+  <title>ATLAS | 3D太陽系シミュレーター</title>
   <link rel="icon" href="./favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="./style.css">
-  <script type="module" src="./atlas.mjs"></script>
+  <link rel="stylesheet" href="./style.css?v=3d1">
+  <script type="module" src="./atlas.mjs?v=3d1"></script>
 </head>
 <body>
   <header class="top">
     <a class="brand" href="./" aria-label="ATLAS ホーム"><img src="./favicon.svg" alt="" width="32" height="32">ATLAS</a>
-    <span class="club">千葉工業大学 天文研究部</span>
-    <a class="about-link" href="#model">計算モデル <span aria-hidden="true">↗</span></a>
+    <div class="heading"><h1>3D太陽系シミュレーター</h1><span>千葉工業大学 天文研究部</span></div>
   </header>
   <main>
-    <div class="intro">
-      <div><p class="eyebrow">SOLAR SYSTEM EXPLORER</p><h1>太陽系シミュレーター</h1></div>
-      <p>日時を動かして、惑星の軌道と位置を探索する。</p>
+    <div id="sky" class="sky" tabindex="0" role="region" aria-label="太陽系3Dビュー。ドラッグまたは矢印キーで回転します。">
+      <canvas id="map" aria-hidden="true"></canvas>
+      <canvas id="globes" aria-hidden="true"></canvas>
+      <div class="scene-caption">
+        <p id="camera-tip">ドラッグで回転 · ピンチで拡大</p>
+        <p id="scale-note">太陽中心 · J2000黄道座標</p>
+      </div>
+      <button type="button" id="exit-focus" hidden>← 軌道に戻る</button>
     </div>
-    <div class="workspace">
-      <section class="card simulation" aria-label="軌道シミュレーション">
-        <div id="sky" class="sky">
-          <canvas id="map" aria-label="太陽を中心とする惑星の軌道図。天体は右側または下の一覧から選べます。"></canvas>
-          <div class="viewport-top">
-            <div class="view-choices" aria-label="表示範囲">
-              <button type="button" data-view="inner" aria-pressed="true">内側4惑星</button>
-              <button type="button" data-view="all" aria-pressed="false">太陽系全体</button>
-            </div>
-            <button type="button" id="tilt" aria-pressed="false" title="視点を切り替え">斜め視点</button>
+
+    <section class="sheet" id="sheet" aria-label="ATLASの操作と設定">
+      <button class="sheet-handle" type="button" id="sheet-handle" aria-expanded="false" aria-controls="sheet-content">
+        <span class="grip" aria-hidden="true"></span>
+        <span class="sheet-summary"><strong>操作・設定</strong><span id="sheet-date" aria-hidden="true"></span></span>
+      </button>
+      <div class="sheet-content" id="sheet-content" inert>
+        <div class="settings">
+          <div class="view-choices" role="group" aria-label="表示範囲">
+            <button type="button" data-view="inner" aria-pressed="true">内側4惑星</button>
+            <button type="button" data-view="all" aria-pressed="false">太陽系全体</button>
           </div>
-          <div class="viewport-bottom">
-            <span id="scale-note">距離スケールを維持</span>
-            <div class="zoom" aria-label="表示倍率">
-              <button type="button" id="zoom-out" aria-label="縮小">−</button>
-              <button type="button" id="reset-zoom" title="倍率をリセット" aria-label="倍率をリセット">1×</button>
-              <button type="button" id="zoom-in" aria-label="拡大">+</button>
-            </div>
+          <button type="button" id="tilt" aria-pressed="false">真上から</button>
+          <button type="button" id="focus-body" aria-pressed="false">天体を拡大</button>
+          <div class="zoom" role="group" aria-label="表示倍率">
+            <button type="button" id="zoom-out" aria-label="縮小">−</button>
+            <button type="button" id="reset-zoom" aria-label="視点と倍率をリセット">1×</button>
+            <button type="button" id="zoom-in" aria-label="拡大">+</button>
           </div>
         </div>
         <div class="controls">
@@ -52,29 +56,29 @@
           <button type="button" id="today">今日</button>
           <p class="status" id="status" role="status" hidden></p>
         </div>
-      </section>
-      <aside class="card inspector" aria-label="天体情報">
-        <div class="inspector-head"><h2>天体を選択</h2><div id="bodies" class="bodies" role="group" aria-label="天体"></div></div>
-        <div class="details">
-          <div class="planet-heading"><span id="planet-icon" aria-hidden="true"></span><div><h2 id="body-name">地球</h2><p id="body-en">Earth–Moon barycenter</p></div></div>
-          <dl>
-            <div><dt>太陽からの距離</dt><dd id="radius">–</dd></div>
-            <div><dt>軌道長半径</dt><dd id="axis">–</dd></div>
-            <div><dt>離心率</dt><dd id="eccentricity">–</dd></div>
-            <div><dt>黄道座標 X / Y / Z（au）</dt><dd id="coords">–</dd></div>
-          </dl>
-          <p class="estimate" id="estimate"></p>
-        </div>
-      </aside>
-    </div>
-    <details class="model" id="model">
-      <summary>計算モデルと精度</summary>
-      <p>NASA/JPLの近似軌道要素（Table 1）を日付に合わせて更新し、ケプラー方程式を解いて太陽中心・J2000黄道座標を求めています。対象期間は1800〜2050年。地球は地球と月の共通重心で表現しています。</p>
-      <p>入力は日本時間の午前0時を基準とし、UTCからのユリウス日をTDBの近似として使用します。表示桁数は計算結果の精度を表しません。天体の描画サイズは見やすさのために拡大しています。全体表示では距離を非線形に圧縮し、斜め視点では平面への投影で距離が縮んで見えます。</p>
-      <p><a href="https://ssd.jpl.nasa.gov/planets/approx_pos.html">NASA/JPL 惑星位置の近似式と公称誤差 ↗</a></p>
-    </details>
+        <section class="inspector" aria-label="天体情報">
+          <div class="inspector-head"><h2>天体を選択</h2><div id="bodies" class="bodies" role="group" aria-label="天体"></div></div>
+          <div class="details">
+            <div class="planet-heading"><span id="planet-icon" aria-hidden="true"></span><div><h2 id="body-name">地球</h2><p id="body-en">Earth–Moon barycenter</p></div></div>
+            <dl>
+              <div><dt>太陽からの距離</dt><dd id="radius">–</dd></div>
+              <div><dt>軌道長半径</dt><dd id="axis">–</dd></div>
+              <div><dt>離心率</dt><dd id="eccentricity">–</dd></div>
+              <div><dt>黄道座標 X / Y / Z（au）</dt><dd id="coords">–</dd></div>
+            </dl>
+            <p class="estimate" id="estimate"></p>
+          </div>
+        </section>
+        <details class="model" id="model">
+          <summary>計算モデルと精度</summary>
+          <p>NASA/JPLの近似軌道要素（Table 1）を日付に合わせて更新し、ケプラー方程式を解いて太陽中心・J2000黄道座標を求めています。対象期間は1800〜2050年。地球は地球と月の共通重心で表現しています。</p>
+          <p>入力は日本時間の午前0時を基準とし、UTCからのユリウス日をTDBの近似として使用します。表示桁数は計算結果の精度を表しません。天体の描画サイズは見やすさのために拡大しています。全体表示では距離を非線形に圧縮し、3Dビューの画面上の間隔は視点でも変わります。</p>
+          <p>惑星表面は観察のための模式的な描画です。地表の地理、雲、模様、自転位相、環の向きは時刻に対応する観測データを使っていません。</p>
+          <p><a href="https://ssd.jpl.nasa.gov/planets/approx_pos.html">NASA/JPL 惑星位置の近似式と公称誤差 ↗</a></p>
+        </details>
+      </div>
+    </section>
     <noscript>シミュレーターの利用にはJavaScriptが必要です。</noscript>
   </main>
-  <footer><span>ATLAS</span> 千葉工業大学 天文研究部</footer>
 </body>
 </html>
