@@ -7,8 +7,8 @@
   <meta name="description" content="太陽系の惑星を探索する、千葉工業大学天文研究部の軌道シミュレーター。">
   <title>ATLAS | 3D太陽系シミュレーター</title>
   <link rel="icon" href="./favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="./style.css?v=phenomena1">
-  <script type="module" src="./atlas.mjs?v=phenomena1"></script>
+  <link rel="stylesheet" href="./style.css?v=sheet2">
+  <script type="module" src="./atlas.mjs?v=sheet2"></script>
 </head>
 <body>
 <div id="viewport">
@@ -30,11 +30,15 @@
       <button type="button" id="exit-focus" hidden>← 軌道に戻る</button>
     </div>
 
+    <button type="button" class="sheet-backdrop" id="sheet-backdrop" aria-label="設定を閉じる" tabindex="-1" hidden></button>
     <section class="sheet" id="sheet" aria-label="ATLASの操作と設定">
-      <button class="sheet-handle" type="button" id="sheet-handle" aria-expanded="false" aria-controls="sheet-content">
-        <span class="grip" aria-hidden="true"></span>
-        <span class="sheet-summary"><strong>操作・設定</strong><span id="sheet-date" aria-hidden="true"></span></span>
-      </button>
+      <div class="sheet-header" id="sheet-header">
+        <button class="sheet-handle" type="button" id="sheet-handle" aria-expanded="false" aria-controls="sheet-content">
+          <span class="grip" aria-hidden="true"></span>
+          <span class="sheet-summary"><strong>操作・設定</strong><span id="sheet-date" aria-hidden="true"></span></span>
+        </button>
+        <button class="sheet-close" type="button" id="sheet-close" aria-controls="sheet-content" hidden>閉じる <span aria-hidden="true">×</span></button>
+      </div>
       <div class="sheet-content" id="sheet-content" inert>
         <div class="settings">
           <button type="button" id="zodiac" aria-pressed="true">黄道十二星座</button>

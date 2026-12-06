@@ -759,47 +759,116 @@ sky.addEventListener('keydown', event => {
 
 const sheet = get('sheet');
 const handle = get('sheet-handle');
+const sheetHeader = get('sheet-header');
+const sheetClose = get('sheet-close');
+const sheetBackdrop = get('sheet-backdrop');
 const sheetContent = get('sheet-content');
 let sheetOpen = false;
 let drag;
+let contentTouch;
 let suppressClick = false;
 
+function clearSheetDrag() {
+  drag = undefined;
+  contentTouch = undefined;
+  delete sheet.dataset.dragging;
+  sheet.style.removeProperty('max-height');
+}
+
 function setSheet(open) {
+  clearSheetDrag();
   sheetOpen = open;
-  if (!open && sheetContent.contains(document.activeElement)) handle.focus({preventScroll:true});
-  sheet.toggleAttribute('data-open', open);
-  handle.setAttribute('aria-expanded', String(open));
+  if (!open && (document.activeElement === sheetClose || sheetContent.contains(document.activeElement))) {
+    handle.focus({preventScroll:true});
+  }
+  sheet.toggleAttribute('data-open',open);
+  handle.setAttribute('aria-expanded',String(open));
+  sheetClose.hidden = !open;
+  sheetBackdrop.hidden = !open;
   sheetContent.inert = !open;
 }
+
+function beginSheetDrag(id, y) {
+  if (drag) return false;
+  const min = sheetHeader.offsetHeight+1;
+  const max = Math.max(min,Math.min(viewport.clientHeight*.84,750));
+  drag = {id,start:y,min,max,initial:sheet.offsetHeight};
+  sheet.dataset.dragging = '';
+  return true;
+}
+
+function moveSheetDrag(id, y) {
+  if (drag?.id !== id) return;
+  const height = Math.min(drag.max,Math.max(drag.min,drag.initial+drag.start-y));
+  sheet.style.setProperty('max-height',height+'px');
+}
+
+function finishSheetDrag(id, y, complete) {
+  if (drag?.id !== id) return;
+  const delta = y-drag.start;
+  suppressClick = !complete || Math.abs(delta)>9;
+  clearSheetDrag();
+  if (complete && Math.abs(delta)>24) setSheet(delta<0);
+}
+
 handle.addEventListener('click', event => {
   if (!suppressClick || event.detail === 0) setSheet(!sheetOpen);
   suppressClick = false;
 });
+for (const button of [sheetClose,sheetBackdrop]) {
+  button.addEventListener('click',() => setSheet(false));
+}
+
 handle.addEventListener('pointerdown', event => {
-  if (event.button !== 0 || drag) return;
+  if (event.pointerType === 'touch' || event.button !== 0) return;
   suppressClick = false;
-  handle.setPointerCapture(event.pointerId);
-  const distance = Math.max(0, sheet.offsetHeight - handle.offsetHeight);
-  drag = {id:event.pointerId, start:event.clientY, distance, initial:sheetOpen ? 0 : distance};
-  sheet.dataset.dragging = '';
+  if (beginSheetDrag(event.pointerId,event.clientY)) handle.setPointerCapture(event.pointerId);
 });
 handle.addEventListener('pointermove', event => {
-  if (drag?.id !== event.pointerId) return;
-  const offset = Math.min(drag.distance, Math.max(0, drag.initial + event.clientY - drag.start));
-  sheet.style.transform = 'translate(-50%, ' + offset + 'px)';
+  if (event.pointerType !== 'touch') moveSheetDrag(event.pointerId,event.clientY);
 });
-function finishSheetDrag(event) {
-  if (drag?.id !== event.pointerId) return;
-  const delta = event.clientY - drag.start;
-  const complete = event.type === 'pointerup';
-  suppressClick = !complete || Math.abs(delta) > 9;
-  if (complete && Math.abs(delta) > 24) setSheet(delta < 0);
-  drag = undefined;
-  delete sheet.dataset.dragging;
-  sheet.style.removeProperty('transform');
+for (const type of ['pointerup','pointercancel','lostpointercapture']) {
+  handle.addEventListener(type,event => {
+    if (event.pointerType !== 'touch') finishSheetDrag(event.pointerId,event.clientY,event.type === 'pointerup');
+  });
 }
-for (const name of ['pointerup', 'pointercancel', 'lostpointercapture']) {
-  handle.addEventListener(name, finishSheetDrag);
+
+handle.addEventListener('touchstart', event => {
+  if (event.touches.length !== 1) return;
+  suppressClick = false;
+  const touch = event.changedTouches[0];
+  beginSheetDrag(touch.identifier,touch.clientY);
+},{passive:true});
+
+sheetContent.addEventListener('touchstart', event => {
+  if (event.touches.length !== 1 || sheetContent.scrollTop > 1
+    || event.target.closest('input,select,textarea')) return;
+  const touch = event.changedTouches[0];
+  contentTouch = {id:touch.identifier,x:touch.clientX,y:touch.clientY};
+},{passive:true});
+
+for (const surface of [handle,sheetContent]) {
+  surface.addEventListener('touchmove', event => {
+    const touch = event.changedTouches[0];
+    if (!touch) return;
+    if (!drag && contentTouch?.id === touch.identifier) {
+      const dy = touch.clientY-contentTouch.y;
+      const dx = Math.abs(touch.clientX-contentTouch.x);
+      if (sheetContent.scrollTop > 1 || dy < -7 || dx > 16 && dx > dy) contentTouch = undefined;
+      else if (dy > 12 && dy > dx) beginSheetDrag(contentTouch.id,contentTouch.y);
+    }
+    if (drag?.id !== touch.identifier) return;
+    if (event.cancelable) event.preventDefault();
+    moveSheetDrag(touch.identifier,touch.clientY);
+  },{passive:false});
+  for (const type of ['touchend','touchcancel']) {
+    surface.addEventListener(type,event => {
+      for (const touch of event.changedTouches) {
+        if (contentTouch?.id === touch.identifier) contentTouch = undefined;
+        finishSheetDrag(touch.identifier,touch.clientY,event.type === 'touchend');
+      }
+    },{passive:true});
+  }
 }
 handle.addEventListener('keydown', event => {
   if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
@@ -837,12 +906,10 @@ window.visualViewport?.addEventListener('scroll',pinToViewport);
 window.addEventListener?.('pageshow',pinToViewport);
 pinToViewport();
 
-for (const surface of [sky,handle]) {
-  for (const type of ['touchstart','touchmove','gesturestart','gesturechange']) {
-    surface.addEventListener(type,event => {
-      if (event.cancelable && (type.startsWith('gesture') || event.touches?.length > 1)) event.preventDefault();
-    },{passive:false});
-  }
+for (const type of ['touchstart','touchmove','gesturestart','gesturechange']) {
+  sky.addEventListener(type,event => {
+    if (event.cancelable && (type.startsWith('gesture') || event.touches?.length > 1)) event.preventDefault();
+  },{passive:false});
 }
 
 initGlobes();
