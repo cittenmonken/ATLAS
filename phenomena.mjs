@@ -1,98 +1,82 @@
-import {AU_KM, physical, resolveOverlaps, schwarzschildRadius, startExperiment} from './dynamics.mjs';
-
+const AU_KM = 149597870.7;
 const DAY_SECONDS = 86400;
+const YEAR_DAYS = 365.25;
+const SOLAR_RADIUS = 695700;
+const SOLAR_MASS = 1988409.87;
+const C = 299792458;
+const G_SI = 6.67430e-11;
+
 const norm = vector => Math.hypot(...vector);
-const add = (a,b) => a.map((x,i) => x+b[i]);
 const sub = (a,b) => a.map((x,i) => x-b[i]);
-const scale = (vector, factor) => vector.map(x => x*factor);
-const unit = vector => scale(vector,1/norm(vector));
-const dot = (a,b) => a.reduce((sum,value,i) => sum+value*b[i],0);
-const toKmSec = auDay => auDay*AU_KM/DAY_SECONDS;
+const scale = (vector,factor) => vector.map(x => x*factor);
+const dot = (a,b) => a.reduce((sum,x,i) => sum+x*b[i],0);
+const clamp = (x,min,max) => Math.max(min,Math.min(max,x));
+
+export const schwarzschildRadius = mass => 2 * G_SI * mass * 1e24 / C ** 2 / 1000;
 
 export const stellarNames = {
+  'expanded-star':'膨張した恒星',
   'red-giant':'赤色巨星',
+  'red-supergiant':'赤色超巨星',
   'red-dwarf':'赤色矮星',
+  'substellar':'低質量天体',
+  'white-dwarf':'白色矮星',
   'black-hole':'ブラックホール',
   'neutron-star':'中性子星'
 };
 
-export function scenario(bodies,time,kind,selectedId) {
-  const state = startExperiment(bodies,time);
-  const sun = state.bodies[0];
-  state.scenario = kind;
-  if (kind === 'impact') {
-    const planet = state.bodies.find(body => body.id === selectedId && body.id !== 'sun') ?? state.bodies[3];
-    const direction = unit(planet.p);
-    planet.p = scale(direction,.103);
-    planet.v = scale(direction,-.018);
-    state.subject = planet.id;
-    return state;
-  }
-  if (kind === 'flyby' || kind === 'swingby') {
-    const jupiter = state.bodies.find(body => body.id === 'jupiter');
-    const radial = unit(jupiter.p);
-    const tangential = unit(sub(jupiter.v,scale(radial,dot(jupiter.v,radial))));
-    const incoming = kind === 'swingby' ? radial : tangential;
-    const side = kind === 'swingby' ? scale(tangential,-1) : radial;
-    const offset = add(scale(incoming,-.043),scale(side,.0082));
-    const probe = {
-      id:'probe',mass:1e-21,radius:.005,active:true,
-      p:add(jupiter.p,offset),v:add(jupiter.v,scale(incoming,8*DAY_SECONDS/AU_KM))
-    };
-    state.bodies.push(probe);
-    state.encounter = {
-      kind, initial:probe.v.slice(), min:norm(offset), startDistance:norm(offset), done:false
-    };
-    state.afterStep = monitorEncounter;
-    return state;
-  }
-  if (kind === 'red-giant') {
-    Object.assign(sun,{kind,mass:physical.sun.mass*.83,radius:AU_KM*1.055});
-  } else if (kind === 'red-dwarf') {
-    Object.assign(sun,{kind,mass:physical.sun.mass*.18,radius:physical.sun.radius*.23});
-  } else if (kind === 'black-hole') {
-    const mass = physical.sun.mass*6;
-    Object.assign(sun,{kind,mass,radius:schwarzschildRadius(mass)});
-    const planet = state.bodies.find(body => body.id === selectedId && body.id !== 'sun') ?? state.bodies[1];
-    const direction = unit(planet.p);
-    planet.p = scale(direction,.088);
-    planet.v = scale(direction,-.014);
-    state.subject = planet.id;
-  } else if (kind === 'supernova') {
-    const mass = physical.sun.mass*1.6;
-    Object.assign(sun,{kind:'neutron-star',mass,radius:12});
-    const ejecta = physical.sun.mass*12-mass;
-    state.blast = {at:0,origin:[...sun.p],ejecta,speed:7000*DAY_SECONDS/AU_KM,hit:new Set()};
-    state.events.push({type:'supernova',at:0,place:[...sun.p]});
-    state.afterStep = propagateBlast;
-  } else {
-    return null;
-  }
-  resolveOverlaps(state,0);
-  return state;
+const lifetimes = [[.075,2e12],[.5,6e10],[1,1e10],[2,1.3e9],[8,4e7],[20,8e6],[60,3.8e6]];
+const remnantKinds = new Set(['white-dwarf','neutron-star','black-hole']);
+
+function lifetime(solarMasses) {
+  if (solarMasses < .075) return Infinity;
+  const i = lifetimes.findIndex(([mass]) => mass >= solarMasses);
+  if (i === 0) return lifetimes[0][1]*YEAR_DAYS;
+  const [m0,t0] = lifetimes[i < 0 ? lifetimes.length-2 : i-1];
+  const [m1,t1] = lifetimes[i < 0 ? lifetimes.length-1 : i];
+  const part = Math.log(solarMasses/m0)/Math.log(m1/m0);
+  return t0*(t1/t0)**part*YEAR_DAYS;
 }
 
-function monitorEncounter(state) {
-  const data = state.encounter;
-  if (data.done) return;
-  const probe = state.bodies.find(body => body.id === 'probe');
-  const jupiter = state.bodies.find(body => body.id === 'jupiter');
-  if (!probe.active || !jupiter.active) return;
-  const separation = norm(sub(probe.p,jupiter.p));
-  if (separation < data.min) data.min = separation;
-  if (separation < data.startDistance || data.min > data.startDistance*.8) return;
-  data.done = true;
-  const sun = state.bodies[0];
-  const before = data.initial, after = sub(probe.v,sun.v);
-  const turn = Math.acos(Math.min(1,Math.max(-1,dot(unit(before),unit(after)))))*180/Math.PI;
-  state.events.push({
-    type:'flyby',at:state.elapsed,place:[...probe.p],kind:data.kind,
-    closestKm:data.min*AU_KM,turn,deltaV:toKmSec(norm(after)-norm(before))
-  });
+export function stellarTimeLeft(state) {
+  const clock = state.stellar;
+  if (!clock || clock.finished || !Number.isFinite(clock.remaining)) return null;
+  return Math.max(0,clock.remaining-(state.elapsed-clock.at));
+}
+
+export function stellarMassChanged(state, previousMass) {
+  const clock = state.stellar;
+  if (!clock || clock.finished) return;
+  const sun = state.bodies.find(body => body.id === 'sun' && body.active);
+  if (!sun || sun.mass === previousMass) return;
+  const oldDuration = clock.lifetime;
+  const fractionLeft = Number.isFinite(oldDuration) ? clamp(stellarTimeLeft(state)/oldDuration,0,1) : 1;
+  clock.lifetime = lifetime(sun.mass/SOLAR_MASS);
+  clock.remaining = Number.isFinite(clock.lifetime) ? fractionLeft*clock.lifetime : Infinity;
+  clock.at = state.elapsed;
+  clock.initialMass = sun.mass;
+}
+
+export function startStellarClock() {
+  const span = lifetime(1);
+  return {at:0,remaining:span*.543,lifetime:span,initialMass:SOLAR_MASS,finished:false};
+}
+
+export function setLateStellarAge(state) {
+  const left = stellarTimeLeft(state);
+  if (left === null || left <= 30) return false;
+  state.stellar.at = state.elapsed;
+  state.stellar.remaining = 30;
+  return true;
+}
+
+function stellarEvent(state,sun,type,metadata={}) {
+  state.events.push({type,at:state.elapsed,place:[...sun.p],...metadata});
 }
 
 function propagateBlast(state) {
   const shell = state.blast;
+  if (!shell) return;
   const front = (state.elapsed-shell.at)*shell.speed;
   for (const body of state.bodies) {
     if (body.id === 'sun' || !body.active || shell.hit.has(body.id)) continue;
@@ -100,11 +84,103 @@ function propagateBlast(state) {
     const distance = norm(relative);
     if (distance > front || distance === 0) continue;
     shell.hit.add(body.id);
-    const fraction = Math.min(.5,(body.radius/(2*distance*AU_KM))**2);
-    const intercepted = shell.ejecta*fraction;
-    // Idealized radial impulse with 25% momentum transfer to the target.
+    const intercepted = shell.ejecta*Math.min(.5,(body.radius/(2*distance*AU_KM))**2);
     const change = .25*shell.speed*intercepted/(body.mass+intercepted);
-    body.v = add(body.v,scale(unit(relative),change));
-    state.events.push({type:'blast-hit',at:state.elapsed,place:[...body.p],subject:body.id,deltaV:toKmSec(change)});
+    body.v = body.v.map((v,i) => v+relative[i]/distance*change);
+    state.events.push({type:'blast-hit',at:state.elapsed,place:[...body.p],subject:body.id,deltaV:change*AU_KM/DAY_SECONDS});
+  }
+}
+
+export function evolveStar(state) {
+  propagateBlast(state);
+  const clock = state.stellar;
+  const sun = state.bodies.find(body => body.id === 'sun' && body.active);
+  if (!clock || !sun || remnantKinds.has(sun.kind)) return;
+  const m = clock.initialMass/SOLAR_MASS;
+  const horizon = schwarzschildRadius(sun.mass);
+  if (sun.radius <= horizon) {
+    sun.kind = 'black-hole';
+    sun.radius = horizon;
+    clock.finished = true;
+    stellarEvent(state,sun,'collapse',{kind:sun.kind});
+    return;
+  }
+
+  const left = stellarTimeLeft(state);
+  const fraction = left === null ? 1 : left/clock.lifetime;
+  const canExpand = m >= .35;
+  const late = canExpand && fraction < .08;
+  const next = late ? m >= 8 ? 'red-supergiant' : 'red-giant'
+    : m < .075 ? 'substellar' : m < .5 ? 'red-dwarf' : sun.radius > 10*SOLAR_RADIUS ? 'expanded-star' : undefined;
+  if (late) {
+    const progress = clamp(1-fraction/.08,0,1);
+    const outerRadius = (m >= 8 ? Math.min(850,115+18*m) : Math.min(250,145*m**.52))*SOLAR_RADIUS;
+    sun.radius = Math.max(sun.radius,outerRadius*progress**2);
+  }
+  if (sun.kind !== next && (late || next === 'red-dwarf' || next === 'expanded-star')) {
+    stellarEvent(state,sun,'stellar-stage',{kind:next});
+  }
+  sun.kind = next;
+  if (left !== 0) return;
+
+  clock.finished = true;
+  if (m < 8) {
+    const finalMass = clamp(.109*m+.394,.15,1.35)*SOLAR_MASS;
+    sun.mass = Math.min(finalMass,m*.93)*Math.min(1,sun.mass/clock.initialMass);
+    sun.radius = 8500*(sun.mass/(.6*SOLAR_MASS))**(-1/3);
+    sun.kind = 'white-dwarf';
+    stellarEvent(state,sun,'envelope');
+  } else if (m >= 25) {
+    sun.mass *= .86;
+    sun.kind = 'black-hole';
+    sun.radius = schwarzschildRadius(sun.mass);
+    stellarEvent(state,sun,'collapse',{kind:sun.kind});
+  } else {
+    const remnantMass = clamp(1.35+.026*(m-8),1.35,1.85)*SOLAR_MASS;
+    const ejecta = sun.mass-remnantMass;
+    sun.mass = remnantMass;
+    sun.radius = 12;
+    sun.kind = 'neutron-star';
+    state.blast = {at:state.elapsed,origin:[...sun.p],ejecta,speed:7000*DAY_SECONDS/AU_KM,hit:new Set()};
+    stellarEvent(state,sun,'supernova',{ejecta});
+  }
+}
+
+export function detectFlybys(state, G) {
+  const sun = state.bodies.find(body => body.id === 'sun' && body.active);
+  if (!sun || !state.encounters) return;
+  const planets = state.bodies.filter(body => body.active && body !== sun);
+  for (const [i,a] of planets.entries()) {
+    for (const b of planets.slice(i+1)) {
+      const key = a.id+'|'+b.id;
+      const target = a.mass >= b.mass ? a : b;
+      const guest = target === a ? b : a;
+      const relative = sub(guest.p,target.p), velocity = sub(guest.v,target.v);
+      const distance = norm(relative);
+      const approach = dot(relative,velocity) < 0;
+      let encounter = state.encounters.get(key);
+      if (encounter) {
+        encounter.minimum = Math.min(encounter.minimum,distance);
+        if (approach || distance < encounter.entry) continue;
+        state.encounters.delete(key);
+        if (encounter.minimum > encounter.entry*.78) continue;
+        const incoming = encounter.velocity;
+        const outgoing = sub(guest.v,sun.v);
+        const angle = Math.acos(clamp(dot(incoming,outgoing)/(norm(incoming)*norm(outgoing)),-1,1))*180/Math.PI;
+        if (angle < 2) continue;
+        state.events.push({
+          type:'flyby',at:state.elapsed,place:[...guest.p],subject:guest.id,target:target.id,
+          closestKm:encounter.minimum*AU_KM,turn:angle,
+          deltaV:(norm(outgoing)-norm(incoming))*AU_KM/DAY_SECONDS
+        });
+      } else {
+        const threshold = .65*norm(sub(target.p,sun.p))*Math.cbrt(target.mass/(3*sun.mass));
+        const unbound = norm(velocity)**2 > 2*G*(target.mass+guest.mass)/distance;
+        if (distance < threshold && approach && unbound) {
+          encounter = {entry:distance,minimum:distance,velocity:sub(guest.v,sun.v)};
+          state.encounters.set(key,encounter);
+        }
+      }
+    }
   }
 }

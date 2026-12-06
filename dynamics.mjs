@@ -1,4 +1,7 @@
 import {DAY, MIN, MAX, elements, position} from './orbits.mjs';
+import {detectFlybys, evolveStar, schwarzschildRadius, startStellarClock, stellarMassChanged} from './phenomena.mjs?v=auto1';
+
+export {schwarzschildRadius};
 
 export const AU_KM = 149597870.7;
 export const G = 6.67430e-11 * 1e24 * 86400 ** 2 / (AU_KM * 1000) ** 3;
@@ -22,7 +25,7 @@ export function startExperiment(bodies, time) {
   const early = Math.max(MIN, time - .02 * DAY), late = Math.min(MAX, time + .02 * DAY);
   const duration = (late - early) / DAY;
   return {
-    time, elapsed:0, events:[],
+    time, elapsed:0, events:[], debris:[], encounters:new Map(), stellar:startStellarClock(),
     bodies:bodies.map(body => {
       const props = physical[body.id];
       if (body.id === 'sun') return {id:body.id, ...props, p:[0,0,0], v:[0,0,0], active:true};
@@ -36,8 +39,6 @@ export function startExperiment(bodies, time) {
   };
 }
 
-export const schwarzschildRadius = mass => 2 * 6.67430e-11 * mass * 1e24 / 299792458 ** 2 / 1000;
-
 function contactDistance(a, b) {
   const blackHole = a.kind === 'black-hole' ? a : b.kind === 'black-hole' ? b : null;
   if (!blackHole) return (a.radius + b.radius) / AU_KM;
@@ -47,33 +48,106 @@ function contactDistance(a, b) {
   return Math.max(blackHole.radius + other.radius, capture) / AU_KM;
 }
 
-function merge(state, a, b, at, place) {
-  const survivor = a.id === 'sun' || (b.id !== 'sun' && a.mass >= b.mass) ? a : b;
-  const removed = survivor === a ? b : a;
-  const mass = a.mass + b.mass;
-  for (let axis = 0; axis < 3; axis++) {
-    survivor.p[axis] = (a.p[axis] * a.mass + b.p[axis] * b.mass) / mass;
-    survivor.v[axis] = (a.v[axis] * a.mass + b.v[axis] * b.mass) / mass;
-  }
-  survivor.radius = survivor.kind === 'black-hole' ? schwarzschildRadius(mass) : Math.cbrt(a.radius ** 3 + b.radius ** 3);
-  survivor.mass = mass;
-  removed.active = false;
-  removed.mergedInto = survivor.id;
-  state.events.push({type:survivor.kind === 'black-hole' ? 'capture' : 'collision', at, survivor:survivor.id, removed:removed.id, place});
+function displace(a,b,normal,separation,center=a.p.map((value,i) => (value*a.mass+b.p[i]*b.mass)/(a.mass+b.mass))) {
+  const mass = a.mass+b.mass;
+  a.p = center.map((value,i) => value+normal[i]*separation*b.mass/mass);
+  b.p = center.map((value,i) => value-normal[i]*separation*a.mass/mass);
 }
 
-export function resolveOverlaps(state, at) {
-  // Expand the merged sphere before testing for any further contacts.
+function addDebris(state,center,velocity,impactDirection,mass,radius,speed,at) {
+  if (!state.debris) return;
+  const count = 12;
+  const previous = state.debris.slice(Math.max(0,state.debris.length+count-96));
+  state.debris = previous;
+  for (let i=0;i<count/2;i++) {
+    const phi = i*2.3999632297;
+    const z = 1-(i+.5)/(count/2)*2;
+    const transverse = Math.sqrt(1-z*z);
+    const relative = [Math.cos(phi)*transverse,Math.sin(phi)*transverse,z];
+    const biased = relative.map((value,k) => value+impactDirection[k]*.35);
+    const direction = biased.map(value => value/magnitude(biased));
+    const launch = speed*(.72+.23*i/(count/2));
+    for (const sign of [-1,1]) {
+      state.debris.push({
+        p:center.map((value,k) => value+direction[k]*radius*1.12*sign),
+        v:velocity.map((value,k) => value+direction[k]*launch*sign),
+        mass:mass/count,born:at
+      });
+    }
+  }
+}
+
+function interact(state,a,b,at,normal,forceContact=false) {
+  const totalMass = a.mass+b.mass;
+  const relative = difference(a.v,b.v);
+  const speed = magnitude(relative);
+  const closing = -dot(relative,normal);
+  const cosine = speed ? Math.max(0,closing/speed) : 1;
+  const angle = Math.acos(Math.min(1,cosine))*180/Math.PI;
+  const radius = Math.cbrt(a.radius**3+b.radius**3);
+  const radiusAu = radius/AU_KM;
+  const binding = .6*G*totalMass/radiusAu;
+  const reduced = a.mass*b.mass/totalMass;
+  const specific = .5*(reduced/totalMass)*speed**2;
+  const contact = contactDistance(a,b);
+  const escape = Math.sqrt(2*G*totalMass/contact);
+  const central = a.id === 'sun' || b.id === 'sun';
+  const blackHole = a.kind === 'black-hole' ? a : b.kind === 'black-hole' ? b : null;
+  const place = a.p.map((value,i) => (value*b.radius+b.p[i]*a.radius)/(a.radius+b.radius));
+  const speedKm = speed*AU_KM/86400;
+  const impact = {at,place,speedKm,angle,energy:specific*(AU_KM*1000/86400)**2};
+
+  if (!central && !blackHole && !forceContact && closing > 0 && angle > 55 && speed > 1.12*escape) {
+    const impulse = 1.28*closing*reduced;
+    for (let i=0;i<3;i++) {
+      a.v[i] += impulse*normal[i]/a.mass;
+      b.v[i] -= impulse*normal[i]/b.mass;
+    }
+    displace(a,b,normal,contact*1.000001);
+    state.events.push({...impact,type:'hit-run',subject:a.id,target:b.id});
+    return;
+  }
+
+  const survivor = blackHole ?? (a.id === 'sun' || (b.id !== 'sun' && a.mass >= b.mass) ? a : b);
+  const removed = survivor === a ? b : a;
+  const center = a.p.map((value,i) => (value*a.mass+b.p[i]*b.mass)/totalMass);
+  const velocity = a.v.map((value,i) => (value*a.mass+b.v[i]*b.mass)/totalMass);
+  const ratio = specific*(.25+.75*cosine*cosine)/binding;
+  const ejected = central || blackHole || ratio < .28 ? 0 : Math.min(.90,(ratio-.28)*.43);
+  const oldMass = survivor.mass;
+  survivor.p = center;
+  survivor.v = velocity;
+  survivor.mass = totalMass*(1-ejected);
+  if (blackHole) survivor.radius = schwarzschildRadius(survivor.mass);
+  else if (central) survivor.radius *= Math.cbrt(survivor.mass/oldMass);
+  else survivor.radius = radius*Math.cbrt(1-ejected);
+  if (survivor.id === 'sun') stellarMassChanged(state,oldMass);
+  removed.active = false;
+  removed.mergedInto = survivor.id;
+  removed.outcome = ejected ? 'fragmentation' : blackHole ? 'capture' : 'collision';
+  if (ejected) addDebris(state,center,velocity,normal,totalMass*ejected,radiusAu,Math.min(speed*.45,escape*1.3),at);
+  state.events.push({
+    ...impact, type:removed.outcome, survivor:survivor.id, removed:removed.id,
+    ejecta:totalMass*ejected, boundFraction:1-ejected
+  });
+}
+
+function separationNormal(a,b) {
+  const relative = difference(a.p,b.p);
+  const length = magnitude(relative);
+  return length > 0 ? relative.map(value => value/length) : [1,0,0];
+}
+
+export function resolveOverlaps(state,at) {
   let changed;
   do {
     changed = false;
     const active = state.bodies.filter(body => body.active);
-    for (const [i, a] of active.entries()) {
+    for (const [i,a] of active.entries()) {
       if (!a.active) continue;
       for (const b of active.slice(i+1)) {
-        if (!b.active || magnitude(difference(a.p, b.p)) > contactDistance(a,b)) continue;
-        const place = a.p.map((value, axis) => (value + b.p[axis]) / 2);
-        merge(state, a, b, at, place);
+        if (!b.active || magnitude(difference(a.p,b.p)) > contactDistance(a,b)) continue;
+        interact(state,a,b,at,separationNormal(a,b),true);
         changed = true;
         break;
       }
@@ -83,17 +157,18 @@ export function resolveOverlaps(state, at) {
 
 export function applyProperties(state, id, {mass, radius, velocityFactor}) {
   const body = state.bodies.find(entry => entry.id === id && entry.active);
-  if (!body || !Number.isFinite(mass) || mass <= 0 || mass > 2e7
+  if (!body || !Number.isFinite(mass) || mass <= 0 || mass > 1.2e8
     || !Number.isFinite(radius) || radius < 1 || radius > 4.5e9
     || !Number.isFinite(velocityFactor) || velocityFactor < 0 || velocityFactor > 5) return false;
   const sun = state.bodies[0];
+  const oldMass = body.mass;
   body.mass = mass;
   body.radius = body.kind === 'black-hole' ? schwarzschildRadius(mass) : radius;
   body.v = body.v.map((value, axis) => {
     const frame = body === sun ? 0 : sun.v[axis];
     return frame + (value - frame) * velocityFactor;
   });
-  resolveOverlaps(state, state.elapsed);
+  if (body.id === 'sun') stellarMassChanged(state,oldMass);
   return true;
 }
 
@@ -129,32 +204,71 @@ export function sweptContact(relative, travel, radius) {
   return fraction <= 1 ? fraction : null;
 }
 
-function drift(state, bodies, step) {
-  const contacts = [];
-  for (let i = 0; i < bodies.length; i++) {
-    for (let j = i + 1; j < bodies.length; j++) {
+function firstContact(bodies,step) {
+  let nearest;
+  for (let i=0;i<bodies.length;i++) {
+    for (let j=i+1;j<bodies.length;j++) {
       const a = bodies[i], b = bodies[j];
-      const travel = difference(a.v, b.v).map(value => value * step);
-      const fraction = sweptContact(difference(a.p, b.p), travel, contactDistance(a,b));
-      if (fraction === null) continue;
-      const place = a.p.map((value, axis) => {
-        const first = value + a.v[axis] * step * fraction;
-        const second = b.p[axis] + b.v[axis] * step * fraction;
-        return (first * b.radius + second * a.radius) / (a.radius + b.radius);
-      });
-      contacts.push({a,b,fraction,place});
+      if (!a.active || !b.active) continue;
+      const travel = difference(a.v,b.v).map(value => value*step);
+      const fraction = sweptContact(difference(a.p,b.p),travel,contactDistance(a,b));
+      if (fraction !== null && (!nearest || fraction < nearest.fraction)) nearest = {a,b,fraction};
     }
   }
-  for (const body of bodies) body.p = body.p.map((value, axis) => value + body.v[axis] * step);
-  contacts.sort((a,b) => a.fraction - b.fraction);
-  for (const {a,b,fraction,place} of contacts) {
-    if (a.active && b.active) merge(state, a, b, state.elapsed + fraction * step, place);
+  return nearest;
+}
+
+function drift(state,bodies,step) {
+  let elapsed = 0;
+  let events = 0;
+  while (step-elapsed > 1e-12) {
+    const available = step-elapsed;
+    const contact = events < 2*bodies.length ? firstContact(bodies,available) : undefined;
+    const interval = contact ? available*contact.fraction : available;
+    for (const body of bodies) {
+      if (body.active) body.p = body.p.map((value,axis) => value+body.v[axis]*interval);
+    }
+    elapsed += interval;
+    if (contact) {
+      const {a,b} = contact;
+      interact(state,a,b,state.elapsed+elapsed,separationNormal(a,b));
+      events++;
+    }
   }
-  resolveOverlaps(state, state.elapsed + step);
+  resolveOverlaps(state,state.elapsed+step);
+}
+
+function traceDebris(state,active,step) {
+  if (!state.debris?.length) return;
+  const tracked = [];
+  for (const piece of state.debris) {
+    if (state.elapsed-piece.born > 180) continue;
+    const force = [0,0,0];
+    let intercepted = false;
+    for (const body of active) {
+      const delta = difference(body.p,piece.p);
+      const distance = magnitude(delta);
+      if (distance <= body.radius/AU_KM) {
+        intercepted = true;
+        break;
+      }
+      const pull = G*body.mass/distance**3;
+      for (let i=0;i<3;i++) force[i] += delta[i]*pull;
+    }
+    if (intercepted) continue;
+    piece.v = piece.v.map((value,i) => value+force[i]*step);
+    piece.p = piece.p.map((value,i) => value+piece.v[i]*step);
+    if (piece.p.every(Number.isFinite)) tracked.push(piece);
+  }
+  state.debris = tracked;
 }
 
 export function advance(state, days, stepLimit = 160) {
   let remaining = days;
+  if (remaining > 1e-10) {
+    evolveStar(state);
+    resolveOverlaps(state,state.elapsed);
+  }
   for (let i=0; i<stepLimit && remaining>1e-10; i++) {
     const active = state.bodies.filter(body => body.active);
     const {vectors,step} = forces(active, state.blast && state.elapsed-state.blast.at<14 ? Math.min(.075,remaining) : remaining);
@@ -164,7 +278,10 @@ export function advance(state, days, stepLimit = 160) {
     const after = forces(survivors, step).vectors;
     for (const [j, body] of survivors.entries()) body.v = body.v.map((value,k) => value + after[j][k]*step*.5);
     state.elapsed += step;
-    state.afterStep?.(state);
+    traceDebris(state,survivors,step);
+    evolveStar(state);
+    resolveOverlaps(state,state.elapsed);
+    detectFlybys(state,G);
     remaining -= step;
   }
   return days - remaining;

@@ -241,8 +241,7 @@ button:disabled, input:disabled { opacity: .62; cursor: default; }
   #properties .field { flex-basis: 80px; }
 }
 
-.scenario-controls { display: flex; align-items: end; flex-wrap: wrap; gap: 8px; margin-top: 9px; }
-.scenario-controls .field { flex: 1 1 170px; min-width: 0; }
-#run-scenario { background: #1b3953; border-color: #6397b3; font-size: 12px; }
-#scenario-note { color: #a7dcf4; }
+.stellar-control { margin: 10px 0; padding: 8px 0; border-top: 1px solid var(--stroke); }
+.stellar-control button { min-height: 40px; font-size: 12px; }
+#stellar-clock { color: #d4e5ff; font-variant-numeric: tabular-nums; }
 #properties .field { max-width: 170px; }

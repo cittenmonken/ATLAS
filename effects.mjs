@@ -10,8 +10,9 @@ export function drawTransient(context, bursts, project, reducedMotion, now) {
     if (!hit.visible) continue;
     const {x,y} = hit;
     const phase = Math.min(1,(now-burst.start)/burst.duration);
+    if (phase >= 1) continue;
     const alpha = 1-phase;
-    const rgb = burst.type === 'supernova' ? '169,213,255' :
+    const rgb = ['supernova','envelope'].includes(burst.type) ? '169,213,255' :
       burst.type === 'capture' ? '210,153,255' : '255,154,78';
     const reach = (burst.type === 'supernova' ? 265 : 107)*(reducedMotion ? .32 : .19+phase*.81);
     const gradient = context.createRadialGradient(x,y,0,x,y,reach);
@@ -27,7 +28,7 @@ export function drawTransient(context, bursts, project, reducedMotion, now) {
     context.beginPath();
     context.arc(x,y,reach*.78,0,TAU);
     context.stroke();
-    if (burst.type === 'blast-hit') continue;
+    if (burst.type === 'blast-hit' || burst.type === 'envelope') continue;
     for (let i=0;i<36;i++) {
       const theta = (i*.61803398875 + (burst.place[0]%1)) * TAU;
       const speed = .28 + (i*29%37)/49;
@@ -94,13 +95,12 @@ export function drawBlackHole(context, {x,y,size}, elevation, accreting) {
   }
 }
 
-export function drawProbe(context,{x,y,size}) {
-  context.fillStyle = '#baf4ff';
-  context.beginPath();
-  context.moveTo(x,y-size);
-  context.lineTo(x+size*.75,y);
-  context.lineTo(x,y+size);
-  context.lineTo(x-size*.75,y);
-  context.closePath();
-  context.fill();
+export function drawDebris(context,debris,project) {
+  if (!debris?.length) return;
+  for (const piece of debris) {
+    const mark = project(piece.p);
+    if (!mark.visible) continue;
+    context.fillStyle = '#ffc58de0';
+    context.fillRect(mark.x-1.2,mark.y-1.2,2.4,2.4);
+  }
 }

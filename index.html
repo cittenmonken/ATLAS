@@ -7,8 +7,8 @@
   <meta name="description" content="太陽系の惑星を探索する、千葉工業大学天文研究部の軌道シミュレーター。">
   <title>ATLAS | 3D太陽系シミュレーター</title>
   <link rel="icon" href="./favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="./style.css?v=sheet2">
-  <script type="module" src="./atlas.mjs?v=sheet2"></script>
+  <link rel="stylesheet" href="./style.css?v=auto1">
+  <script type="module" src="./atlas.mjs?v=auto1"></script>
 </head>
 <body>
 <div id="viewport">
@@ -25,7 +25,6 @@
         <p id="camera-tip">1本指で回転 · 2本指で移動・拡大</p>
         <p id="scale-note">太陽系全体 · 距離を圧縮表示</p>
         <p id="impact-note" aria-live="polite" hidden></p>
-        <p id="scenario-note" hidden></p>
       </div>
       <button type="button" id="exit-focus" hidden>← 軌道に戻る</button>
     </div>
@@ -77,36 +76,27 @@
         </section>
         <details class="experiment" id="experiment">
           <summary>重力実験</summary>
-          <div class="scenario-controls">
-            <label class="field">現象を再現
-              <select id="scenario">
-                <option value="impact">太陽に衝突</option>
-                <option value="flyby">木星フライバイ</option>
-                <option value="swingby">木星スイングバイ（加速）</option>
-                <option value="red-giant">赤色巨星への膨張</option>
-                <option value="red-dwarf">赤色矮星の太陽系</option>
-                <option value="black-hole">ブラックホールへの落下</option>
-                <option value="supernova">大質量星の超新星爆発</option>
-              </select>
-            </label>
-            <button type="button" id="run-scenario">再現する</button>
-          </div>
-          <p class="scenario-help">デモは現在の日付で実験を作り直します。衝突とブラックホールのデモには、選んだ惑星が使われます。</p>
+          <p class="experiment-help">変更した条件で時間を進めると、衝突や恒星進化が条件に応じて起こります。</p>
           <p id="experiment-help">選んだ天体の値を変えて、今の日付からシミュレーションを開始できます。</p>
           <form id="properties" aria-describedby="experiment-help">
-            <label class="field">質量（10²⁴ kg）<input id="mass" type="number" min="0" max="20000000" step="any" inputmode="decimal" required></label>
+            <label class="field"><span id="mass-unit">質量（10²⁴ kg）</span><input id="mass" type="number" min="0" max="120000000" step="any" inputmode="decimal" required></label>
             <label class="field">平均半径（km）<input id="physical-radius" type="number" min="1" max="4500000000" step="any" inputmode="decimal" required></label>
             <label class="field">速度倍率<input id="velocity-factor" type="number" min="0" max="5" step="any" inputmode="decimal" value="1" required></label>
             <button type="submit" id="apply-properties">適用</button>
             <button type="button" id="reset-experiment" hidden>標準の太陽系に戻す</button>
           </form>
-          <p class="experiment-result" id="experiment-result"></p>
+          <div class="stellar-control" id="stellar-control" hidden>
+            <p id="stellar-clock"></p>
+            <button type="button" id="late-age">中心星の年齢を終末の30日前へ</button>
+            <p class="experiment-help">年齢だけを変更し、軌道は現在の状態から計算します。</p>
+          </div>
+          <p class="experiment-result" id="experiment-result" role="status"></p>
           <ol id="impact-list" aria-label="現象の記録" hidden></ol>
         </details>
         <details class="model" id="model">
           <summary>計算モデルと精度</summary>
           <p>NASA/JPLの近似軌道要素（Table 1）を日付に合わせて更新し、ケプラー方程式を解いて太陽中心・J2000黄道座標を求めています。対象期間は1800〜2050年。地球は地球と月の共通重心で表現しています。</p>
-          <p>進行倍率×1は実時間1秒につきシミュレーション内の1日です。重力実験はJPL近似位置とそこから求めた速度で開始し、ニュートンの万有引力で発展させます。接触は3D空間の距離と半径で判定し、天体は質量と運動量を保存して合体します。衝突時の発光と破片は模式表現です。超新星のデモでは中心に太陽より重い恒星を仮定し、質量放出と噴出物が惑星に与える力積を簡略計算します。ブラックホールのデモは潮汐破壊を近似し、降着や光の曲がり方は模式的に描いています。実験中の過去への移動は、標準の太陽系へ戻してから行えます。</p>
+          <p>進行倍率×1は実時間1秒につきシミュレーション内の1日です。重力実験はJPL近似位置とそこから求めた速度で開始し、ニュートンの万有引力で発展させます。接触は3D距離と半径で判定し、接触角度・相対速度・重力結合エネルギーに応じて合体、破砕、かすめ衝突に分かれます。発光と衝撃波は模式表示で、破片は重力を受ける追跡点です。恒星の進化は質量と年齢による簡略モデルです。超新星の噴出物による力積とブラックホールの潮汐破壊は近似計算です。実験中の過去への移動は、標準の太陽系へ戻してから行えます。</p>
           <p>黄道十二星座は星の方向を外周に投影した目印です。星座の線はd3-celestialのデータを使用しています。伝統的な12星座を表示し、黄道が通るへびつかい座はこの表示の対象外です。</p>
           <p>入力は日本時間の午前0時を基準とし、UTCからのユリウス日をTDBの近似として使用します。表示桁数は計算結果の精度を表しません。天体の描画サイズは見やすさのために拡大しています。全体表示では距離を非線形に圧縮しています。画面で重なって見える場合も、衝突判定には実際の3D距離と半径を使います。</p>
           <p>惑星表面は観察のための模式的な描画です。地表の地理、雲、模様、自転位相、環の向きは時刻に対応する観測データを使っていません。</p>

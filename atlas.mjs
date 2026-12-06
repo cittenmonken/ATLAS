@@ -4,10 +4,10 @@ import {camera, compress, DEFAULT_ELEVATION, DEFAULT_YAW, MAX_ZOOM, TOP_ELEVATIO
   panTarget, pixelsPerUnit, projectDisplay} from './space.mjs?v=experiment1';
 import {createGlobes} from './globes.mjs?v=phenomena1';
 import {zodiac, eclipticDirection} from './zodiac.mjs?v=experiment1';
-import {advance, applyProperties, AU_KM, instantaneous, physical, startExperiment} from './dynamics.mjs?v=phenomena1';
+import {advance, applyProperties, AU_KM, instantaneous, physical, startExperiment} from './dynamics.mjs?v=auto1';
 
-import {scenario, stellarNames} from './phenomena.mjs?v=phenomena1';
-import {drawBlackHole, drawBlastFront, drawProbe, drawTransient} from './effects.mjs?v=phenomena1';
+import {setLateStellarAge,stellarNames,stellarTimeLeft} from './phenomena.mjs?v=auto1';
+import {drawBlackHole,drawBlastFront,drawDebris,drawTransient} from './effects.mjs?v=auto1';
 
 const get = id => document.getElementById(id);
 const sky = get('sky');
@@ -21,23 +21,12 @@ let globes;
 const context = canvas.getContext('2d');
 const sun = {id:'sun', name:'太陽', en:'Sun', color:'#ffd178', size:14};
 const bodies = [sun, ...planets];
-const probe = {id:'probe', name:'探査機', en:'Spacecraft', color:'#a0eeff', size:4};
-const stellarRenderId = {'red-giant':10,'red-dwarf':11,'neutron-star':12};
-const demoLabels = {
-  impact:'太陽に衝突',
-  flyby:'木星フライバイ',
-  swingby:'木星スイングバイ',
-  'red-giant':'赤色巨星への膨張',
-  'red-dwarf':'赤色矮星の太陽系',
-  'black-hole':'ブラックホールへの落下',
-  supernova:'大質量星の超新星爆発'
-};
+const stellarRenderId = {'red-giant':10,'red-supergiant':10,'expanded-star':10,'red-dwarf':11,'substellar':11,'neutron-star':12,'white-dwarf':12};
 const controls = new Map();
 const visible = [];
 let selected = planets[2];
 let zodiacVisible = true;
 let target = [0,0,0];
-let cameraFollow;
 let experiment;
 let savedView;
 let trails = new Map();
@@ -110,20 +99,14 @@ function getState(body) {
   return experiment?.bodies.find(entry => entry.id === body.id);
 }
 
-function viewTarget() {
-  if (focus || !cameraFollow || !experiment) return target;
-  const anchor = experiment.bodies.find(body => body.id === cameraFollow);
-  return anchor ? compress(anchor.p).map((value,i) => value+target[i]) : target;
-}
-
-function project(vector, axes, origin = viewTarget()) {
+function project(vector, axes, origin = target) {
   return projectDisplay(compress(vector), axes, origin, zoom, width, height);
 }
 
 function drawPath(points, axes, color, lineWidth, skyDirection = false) {
   context.beginPath();
   let previous = false;
-  const origin = viewTarget();
+  const origin = target;
   for (const vector of points) {
     const mark = skyDirection
       ? projectDisplay(vector, axes, origin, zoom, width, height)
@@ -141,7 +124,7 @@ function drawPath(points, axes, color, lineWidth, skyDirection = false) {
 
 function drawZodiac(axes) {
   const labels = [];
-  const origin = viewTarget();
+  const origin = target;
   context.font = '500 11px system-ui';
   for (const {name,lines,points,center} of zodiacFigures) {
     for (const line of lines) drawPath(line, axes, '#9fadd95c', .8, true);
@@ -204,7 +187,7 @@ function drawLabel({body, x, y, size, name}) {
     context.arc(x, y, size + 6, 0, TAU);
     context.stroke();
   }
-  if (width < 490 && zoom < 2 && body !== selected && body !== sun && body !== probe) return;
+  if (width < 490 && zoom < 2 && body !== selected && body !== sun) return;
   context.font = (body === selected ? '700 ' : '500 ') + '12px system-ui';
   const margin = size * (body.id === 'saturn' ? 2.2 : 1) + 8;
   const labelWidth = context.measureText(name).width;
@@ -234,12 +217,11 @@ function draw() {
       if (path?.length > 1) drawPath(path, axes, body === selected ? '#8ecdeabc' : '#8096b475', body === selected ? 1.4 : 1);
     }
     if (experiment && trails.get('sun')?.length > 1) drawPath(trails.get('sun'), axes, '#e6ac635e', 1);
-    if (trails.get('probe')?.length > 1) drawPath(trails.get('probe'),axes,'#95eaff',2);
     drawBlastFront(context,experiment?.blast,experiment?.elapsed,axes,point => project(point,axes));
   }
 
   const sunPosition = getState(sun)?.p ?? [0,0,0];
-  const shown = focus ? [selected] : experiment?.encounter ? [...bodies,probe] : bodies;
+  const shown = focus ? [selected] : bodies;
   const marks = shown.flatMap(body => {
     const custom = getState(body);
     if (custom?.active === false) return [];
@@ -255,10 +237,8 @@ function draw() {
     let size = focus
       ? Math.min(width,height)*fraction*zoom*pos.perspective
       : Math.max(2, Math.min(Math.min(width,height)*.34, body.size*1.03*zoom**.24*pos.perspective*ratio));
-    if (!focus && experiment?.encounter && body.id === 'jupiter') size = Math.min(size,12);
-    if (!focus && body === probe) size = 5;
     if (!focus && custom?.kind === 'black-hole') size = Math.max(10,body.size*.68*zoom**.17);
-    if (!focus && custom?.kind === 'neutron-star') size = Math.max(5,body.size*.46*zoom**.16);
+    if (!focus && ['neutron-star','white-dwarf'].includes(custom?.kind)) size = Math.max(5,body.size*.46*zoom**.16);
     const clip = size * (body.id === 'saturn' ? 2.35 : 1);
     if (pos.x+clip < 0 || pos.x-clip > width || pos.y+clip < 0 || pos.y-clip > height) return [];
     return [{
@@ -270,17 +250,20 @@ function draw() {
   visible.length = 0;
   for (const mark of marks) {
     const {body,x,y,size,kind} = mark;
-    if (body === sun && kind !== 'black-hole') solarGlow(x,y,size,kind === 'neutron-star');
+    if (body === sun && kind !== 'black-hole') solarGlow(x,y,size,['neutron-star','white-dwarf'].includes(kind));
     if (kind === 'black-hole') drawBlackHole(effects,mark,elevation,experiment.events.some(event => event.type === 'capture'));
-    else if (body === probe) drawProbe(effects,mark);
     else if (!globes) flatSphere(mark);
     if (focus || x < 0 || y < 0 || x > width || y > height) continue;
     visible.push(mark);
     drawLabel(mark);
   }
-  if (!focus) drawTransient(effects,flashes,point => project(point,axes),compactMotion,performance.now());
+  if (!focus) {
+    const projection = point => project(point,axes);
+    drawDebris(effects,experiment?.debris,projection);
+    drawTransient(effects,flashes,projection,compactMotion,performance.now());
+  }
   if (globes) {
-    const spheres = marks.filter(mark => mark.body !== probe && mark.kind !== 'black-hole');
+    const spheres = marks.filter(mark => mark.kind !== 'black-hole');
     globes.draw(spheres,axes,width,height,((time/DAY)%17)/17*TAU);
   }
 }
@@ -338,7 +321,9 @@ function details(reference) {
     ? '質量 '+physicalFormat.format(props.mass)+' ×10²⁴ kg · 半径 '+physicalFormat.format(props.radius)+' km'
     : '';
   if (!active) {
-    get('estimate').textContent = bodyName(custom.mergedInto)+'との衝突で吸収されました。';
+    get('estimate').textContent = custom.outcome === 'fragmentation'
+      ? bodyName(custom.mergedInto)+'との衝突で破砕されました。'
+      : bodyName(custom.mergedInto)+'との衝突で吸収されました。';
   } else if (current) {
     get('estimate').textContent = selected === sun ? '重力実験 · '+bodyName('sun') :
       '重力実験 · 瞬間軌道 · 相対速度 '+(current.speed*AU_KM/86400).toFixed(2)+' km/s';
@@ -352,7 +337,6 @@ function details(reference) {
 
 function bodyName(id) {
   if (id === 'sun') return stellarNames[getState(sun)?.kind] ?? sun.name;
-  if (id === 'probe') return probe.name;
   return bodies.find(body => body.id === id)?.name ?? id;
 }
 
@@ -370,6 +354,7 @@ function update() {
   get('scale-note').textContent = focus ? bodyName(selected.id)+' · 拡大表示'
     : experiment ? '重力実験 · 軌跡を表示' : '太陽系全体 · 距離を圧縮表示';
   updateZoom();
+  updateStellarReadout();
   if (time !== cachedTime && !experiment) {
     cachedTime = time;
     const dateKey = Math.floor(time/(DAY*30));
@@ -431,17 +416,30 @@ function syncProperties() {
   const state = getState(selected);
   const data = state ?? physical[selected.id];
   const removed = state?.active === false;
-  for (const id of ['mass','physical-radius','velocity-factor','apply-properties']) get(id).disabled = removed || selected === probe;
+  const central = selected === sun;
+  for (const id of ['mass','physical-radius','velocity-factor','apply-properties']) get(id).disabled = removed;
   if (state?.kind === 'black-hole') get('physical-radius').disabled = true;
-  get('mass').value = String(data.mass);
+  get('mass-unit').textContent = central ? '質量（太陽質量）' : '質量（10²⁴ kg）';
+  get('mass').max = central ? String(120000000/physical.sun.mass) : '120000000';
+  get('mass').value = String(central ? data.mass/physical.sun.mass : data.mass);
   get('physical-radius').value = String(data.radius);
   get('velocity-factor').value = '1';
   get('experiment-help').textContent = removed
-    ? selected.name+'は衝突で吸収されました。'
-    : selected === probe ? '探査機の軌跡は水色の線で表示します。'
+    ? selected.name+'は衝突で消滅しました。'
     : bodyName(selected.id)+'の値を編集できます。速度倍率×1は現在の速度を維持します。';
   get('reset-experiment').hidden = !experiment;
+  get('stellar-control').hidden = !experiment;
   for (const id of ['date','prev','today']) get(id).disabled = Boolean(experiment);
+}
+
+function updateStellarReadout() {
+  if (!experiment) return;
+  const left = stellarTimeLeft(experiment);
+  const suffix = left === null ? 'このモデルで進行する寿命なし'
+    : left > 730 ? '終末まで約 '+physicalFormat.format(left/365.25)+' 年'
+    : '終末まで約 '+Math.ceil(left)+' 日';
+  get('stellar-clock').textContent = '中心星 · '+bodyName('sun')+' · '+suffix;
+  get('late-age').disabled = left === null || left <= 30;
 }
 
 function samplePaths(force = false) {
@@ -460,7 +458,13 @@ function eventMessage(event) {
   switch (event.type) {
     case 'supernova': return '超新星爆発 · 噴出物が外側へ拡大';
     case 'blast-hit': return bodyName(event.subject)+'に噴出物が到達 · 速度変化 '+event.deltaV.toPrecision(2)+' km/s';
-    case 'flyby': return (event.kind === 'swingby' ? '木星スイングバイ' : '木星フライバイ')
+    case 'stellar-stage': return '中心星が'+stellarNames[event.kind]+'になりました';
+    case 'envelope': return '中心星が外層を放出 · 白色矮星が残りました';
+    case 'collapse': return '重力崩壊 · ブラックホールが形成されました';
+    case 'fragmentation': return bodyName(event.removed)+'と'+bodyName(event.survivor)+'が高速衝突 · '
+      +Math.round((1-event.boundFraction)*100)+'%が破片に · '+event.speedKm.toFixed(1)+' km/s';
+    case 'hit-run': return bodyName(event.subject)+'と'+bodyName(event.target)+'がかすめ衝突 · 両天体が通過';
+    case 'flyby': return bodyName(event.subject)+'が'+bodyName(event.target)+'を接近通過'
       +' · 最接近 '+Math.round(event.closestKm).toLocaleString('ja-JP')+' km · 進行方向 '+event.turn.toFixed(1)
       +'°変化 · 太陽基準の速度 '+(event.deltaV>=0 ? '+' : '')+event.deltaV.toFixed(2)+' km/s';
     case 'capture': return bodyName(event.removed)+'が潮汐破壊 · ブラックホールへ降着';
@@ -483,7 +487,7 @@ function recordEvents(since) {
       controls.get(event.removed)?.setAttribute('data-merged','');
       trails.delete(event.removed);
     }
-    if (event.type !== 'flyby') {
+    if (['collision','fragmentation','hit-run','capture','supernova','blast-hit','envelope'].includes(event.type)) {
       const duration = event.type === 'supernova' ? 2500 : event.type === 'blast-hit' ? 750 : 2200;
       flashes.push({...event,start:performance.now(),duration});
     }
@@ -502,46 +506,7 @@ function resetEffects() {
   get('impact-list').replaceChildren();
   get('impact-list').hidden = true;
   get('impact-note').hidden = true;
-  get('scenario-note').hidden = true;
   for (const button of controls.values()) button.removeAttribute('data-merged');
-}
-
-function launchScenario() {
-  const kind = get('scenario').value;
-  const state = scenario(bodies,time,kind,selected.id);
-  if (!state) return;
-  setRunning(false);
-  resetEffects();
-  experiment = state;
-  focus = false;
-  yaw = DEFAULT_YAW;
-  elevation = DEFAULT_ELEVATION;
-  cameraFollow = undefined;
-  target = [0,0,0];
-  zoom = 1;
-  if (state.subject) {
-    const subject = state.bodies.find(body => body.id === state.subject);
-    target = compress(subject.p).map(value => value*.42);
-    zoom = 31;
-    selectBody(bodies.find(body => body.id === state.subject));
-  } else if (state.encounter) {
-    cameraFollow = 'jupiter';
-    zoom = 175;
-    selectBody(probe);
-  } else {
-    selectBody(sun);
-  }
-  samplePaths(true);
-  recordEvents(0);
-  get('scenario-note').textContent = demoLabels[kind];
-  get('scenario-note').hidden = false;
-  get('experiment-result').textContent = demoLabels[kind]+'のデモを開始しました。';
-  get('speed').value = state.encounter ? '4' : '1';
-  syncProperties();
-  setStatus();
-  setSheet(false);
-  update();
-  setRunning(true);
 }
 
 function evolve(days) {
@@ -550,10 +515,8 @@ function evolve(days) {
     return days;
   }
   const since = experiment.events.length;
-  const available = Math.max(0,(MAX-time)/DAY);
-  const elapsed = advance(experiment,Math.min(days,available));
-  time = clamp(experiment.time+experiment.elapsed*DAY);
-  if (available <= days && available-elapsed < 1e-9) time = MAX;
+  const elapsed = advance(experiment,days);
+  time = experiment.time+experiment.elapsed*DAY;
   samplePaths();
   recordEvents(since);
   return elapsed;
@@ -574,7 +537,7 @@ function tick(now) {
   if (previous !== undefined) {
     const days = Math.min((now-previous)/1000,.1)*Number(get('speed').value);
     evolve(days);
-    if (time === MAX) {
+    if (!experiment && time === MAX) {
       setRunning(false);
       setStatus('計算できる期間の端に到達しました。');
       update();
@@ -604,9 +567,8 @@ get('properties').addEventListener('focusin', event => {
 get('properties').addEventListener('submit', event => {
   event.preventDefault();
   const state = experiment ?? startExperiment(bodies,time);
-  const since = state.events.length;
   const values = {
-    mass:get('mass').valueAsNumber,
+    mass:get('mass').valueAsNumber*(selected === sun ? physical.sun.mass : 1),
     radius:get('physical-radius').valueAsNumber,
     velocityFactor:get('velocity-factor').valueAsNumber
   };
@@ -618,23 +580,29 @@ get('properties').addEventListener('submit', event => {
   setStatus();
   experiment = state;
   samplePaths(true);
-  recordEvents(since);
   syncProperties();
   get('experiment-result').textContent = '値を反映しました。再生または「+1日」で重力実験を進められます。';
   update();
 });
-get('run-scenario').addEventListener('click',launchScenario);
+get('late-age').addEventListener('click',() => {
+  if (!experiment || !setLateStellarAge(experiment)) return;
+  setRunning(false);
+  get('experiment-result').textContent = '中心星の年齢を調整しました。再生すると、その質量に応じた進化が始まります。';
+  update();
+});
 get('reset-experiment').addEventListener('click', () => {
   setRunning(false);
   resetEffects();
+  const referenceTime = clamp(time);
   experiment = undefined;
-  cameraFollow = undefined;
   cachedTime = undefined;
   focus = false;
   target = [0,0,0];
   zoom = 1;
-  if (selected === probe) selectBody(planets[2]);
-  get('experiment-result').textContent = '現在の日付の標準モデルに戻しました。';
+  get('experiment-result').textContent = referenceTime === time
+    ? '現在の日付の標準モデルに戻しました。'
+    : '標準モデルの対応期間に合わせて、日付を2050年末に戻しました。';
+  time = referenceTime;
   syncProperties();
   setStatus();
   update();
@@ -657,7 +625,6 @@ get('zoom-in').addEventListener('click', () => changeZoom(zoom * 1.35));
 get('reset-zoom').addEventListener('click', () => {
   zoom = 1;
   target = [0,0,0];
-  cameraFollow = undefined;
   yaw = DEFAULT_YAW;
   elevation = DEFAULT_ELEVATION;
   update();
@@ -674,8 +641,7 @@ get('next').addEventListener('click', () => {
   }
   setRunning(false);
   const days = evolve(1);
-  setStatus(time === MAX ? '計算できる期間の端に到達しました。' :
-    days < 1-1e-9 ? '接近中の天体を細かい刻みで計算しています。' : '');
+  setStatus(days < 1-1e-9 ? '接近中の天体を細かい刻みで計算しています。' : '');
   update();
 });
 get('today').addEventListener('click', () => setTime(today()));
