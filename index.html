@@ -3,12 +3,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#0a101d">
+  <meta name="theme-color" content="#000000">
   <meta name="description" content="太陽系の惑星を探索する、千葉工業大学天文研究部の軌道シミュレーター。">
   <title>ATLAS | 3D太陽系シミュレーター</title>
   <link rel="icon" href="./favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="./style.css?v=3d1">
-  <script type="module" src="./atlas.mjs?v=3d1"></script>
+  <link rel="stylesheet" href="./style.css?v=experiment1">
+  <script type="module" src="./atlas.mjs?v=experiment1"></script>
 </head>
 <body>
   <header class="top">
@@ -16,12 +16,13 @@
     <div class="heading"><h1>3D太陽系シミュレーター</h1><span>千葉工業大学 天文研究部</span></div>
   </header>
   <main>
-    <div id="sky" class="sky" tabindex="0" role="region" aria-label="太陽系3Dビュー。ドラッグまたは矢印キーで回転します。">
+    <div id="sky" class="sky" tabindex="0" role="region" aria-label="太陽系3Dビュー。ドラッグまたは矢印キーで回転し、2本指で移動します。">
       <canvas id="map" aria-hidden="true"></canvas>
       <canvas id="globes" aria-hidden="true"></canvas>
       <div class="scene-caption">
-        <p id="camera-tip">ドラッグで回転 · ピンチで拡大</p>
-        <p id="scale-note">太陽中心 · J2000黄道座標</p>
+        <p id="camera-tip">1本指で回転 · 2本指で移動・拡大</p>
+        <p id="scale-note">太陽系全体 · 距離を圧縮表示</p>
+        <p id="impact-note" aria-live="polite" hidden></p>
       </div>
       <button type="button" id="exit-focus" hidden>← 軌道に戻る</button>
     </div>
@@ -33,10 +34,7 @@
       </button>
       <div class="sheet-content" id="sheet-content" inert>
         <div class="settings">
-          <div class="view-choices" role="group" aria-label="表示範囲">
-            <button type="button" data-view="inner" aria-pressed="true">内側4惑星</button>
-            <button type="button" data-view="all" aria-pressed="false">太陽系全体</button>
-          </div>
+          <button type="button" id="zodiac" aria-pressed="true">黄道十二星座</button>
           <button type="button" id="tilt" aria-pressed="false">真上から</button>
           <button type="button" id="focus-body" aria-pressed="false">天体を拡大</button>
           <div class="zoom" role="group" aria-label="表示倍率">
@@ -52,7 +50,7 @@
             <button type="button" id="next" aria-label="1日後">+1日</button>
           </div>
           <label class="field">日付（JST）<input id="date" type="date" min="1800-01-01" max="2050-12-31" required></label>
-          <label class="field">再生速度<select id="speed"><option value="-30">逆再生 30日/秒</option><option value="-1">逆再生 1日/秒</option><option value="1">1日/秒</option><option value="7" selected>7日/秒</option><option value="30">30日/秒</option><option value="365">365日/秒</option></select></label>
+          <label class="field">進行倍率<select id="speed"><option value="1" selected>×1</option><option value="2">×2</option><option value="4">×4</option><option value="8">×8</option><option value="10">×10</option><option value="15">×15</option><option value="30">×30</option></select></label>
           <button type="button" id="today">今日</button>
           <p class="status" id="status" role="status" hidden></p>
         </div>
@@ -67,14 +65,30 @@
               <div><dt>黄道座標 X / Y / Z（au）</dt><dd id="coords">–</dd></div>
             </dl>
             <p class="estimate" id="estimate"></p>
+            <p class="physical-readout" id="physical-readout"></p>
           </div>
         </section>
+        <details class="experiment" id="experiment">
+          <summary>重力実験</summary>
+          <p id="experiment-help">選んだ天体の値を変えて、今の日付からシミュレーションを開始できます。</p>
+          <form id="properties" aria-describedby="experiment-help">
+            <label class="field">質量（10²⁴ kg）<input id="mass" type="number" min="0" max="20000000" step="any" inputmode="decimal" required></label>
+            <label class="field">平均半径（km）<input id="physical-radius" type="number" min="1" max="4500000000" step="any" inputmode="decimal" required></label>
+            <label class="field">速度倍率<input id="velocity-factor" type="number" min="0" max="5" step="any" inputmode="decimal" value="1" required></label>
+            <button type="submit" id="apply-properties">適用</button>
+            <button type="button" id="reset-experiment" hidden>標準の太陽系に戻す</button>
+          </form>
+          <p class="experiment-result" id="experiment-result"></p>
+          <ol id="impact-list" aria-label="衝突記録" hidden></ol>
+        </details>
         <details class="model" id="model">
           <summary>計算モデルと精度</summary>
           <p>NASA/JPLの近似軌道要素（Table 1）を日付に合わせて更新し、ケプラー方程式を解いて太陽中心・J2000黄道座標を求めています。対象期間は1800〜2050年。地球は地球と月の共通重心で表現しています。</p>
+          <p>進行倍率×1は実時間1秒につきシミュレーション内の1日です。重力実験はJPL近似位置とそこから求めた速度で開始し、ニュートンの万有引力で発展させます。接触した天体は質量と運動量を保存して合体します。破片や爆発の物理は計算範囲外です。実験中の過去への移動は、標準の太陽系へ戻してから行えます。</p>
+          <p>黄道十二星座は星の方向を外周に投影した目印です。星座の線はd3-celestialのデータを使用しています。伝統的な12星座を表示し、黄道が通るへびつかい座はこの表示の対象外です。</p>
           <p>入力は日本時間の午前0時を基準とし、UTCからのユリウス日をTDBの近似として使用します。表示桁数は計算結果の精度を表しません。天体の描画サイズは見やすさのために拡大しています。全体表示では距離を非線形に圧縮し、3Dビューの画面上の間隔は視点でも変わります。</p>
           <p>惑星表面は観察のための模式的な描画です。地表の地理、雲、模様、自転位相、環の向きは時刻に対応する観測データを使っていません。</p>
-          <p><a href="https://ssd.jpl.nasa.gov/planets/approx_pos.html">NASA/JPL 惑星位置の近似式と公称誤差 ↗</a></p>
+          <p><a href="https://ssd.jpl.nasa.gov/planets/approx_pos.html">NASA/JPL 惑星位置の近似式と公称誤差 ↗</a> · <a href="https://ssd.jpl.nasa.gov/planets/phys_par.html">惑星の質量と平均半径 ↗</a> · <a href="./LICENSE-d3-celestial.txt">星座データのライセンス ↗</a></p>
         </details>
       </div>
     </section>

@@ -1,6 +1,6 @@
 :root {
   color-scheme: dark;
-  --base: #050912;
+  --base: #000;
   --panel: #0d1726;
   --stroke: #2a3a50;
   --text: #f2f6ff;
@@ -40,7 +40,7 @@ button[aria-pressed="true"] { border-color: #6faecf; background: #1b3953; color:
   gap: 15px;
   padding: max(15px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) 15px max(20px, env(safe-area-inset-left));
   pointer-events: none;
-  background: linear-gradient(180deg, #050912e6, #05091200);
+  background: linear-gradient(180deg, #000c, #0000);
 }
 .brand {
   display: flex;
@@ -59,7 +59,7 @@ button[aria-pressed="true"] { border-color: #6faecf; background: #1b3953; color:
 .sky {
   position: fixed;
   inset: 0;
-  background: radial-gradient(ellipse at 48% 46%, #142238 0%, #090f1c 53%, #050912 100%);
+  background: #000;
   touch-action: none;
   cursor: grab;
 }
@@ -175,3 +175,22 @@ noscript { position: fixed; inset: 45% 12% auto; z-index: 4; }
   #exit-focus { right: 10px; padding-inline: 6px; font-size: 10px; }
 }
 @media (prefers-reduced-motion: reduce) { .sheet { transition: none; } }
+
+#impact-note { color: #ffc089; max-width: min(85vw, 410px); }
+.physical-readout { color: #ccdcef; font-size: 11px; margin: 6px 0 0; }
+.experiment { border-top: 1px solid var(--stroke); padding: 10px 0; font-size: 12px; color: var(--muted); }
+.experiment summary { color: var(--text); font-weight: 650; cursor: pointer; }
+.experiment p { margin: 8px 0; }
+#properties { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; }
+#properties .field { flex: 1 1 110px; min-width: 0; }
+#properties input { width: 100%; }
+#properties button { font-size: 12px; }
+#apply-properties { background: #1b3953; border-color: #6397b3; }
+.experiment-result { color: #c7e7fa; }
+#impact-list { max-height: 130px; overflow: auto; margin: 6px 0; padding-inline-start: 22px; }
+#impact-list li + li { margin-top: 4px; }
+button:disabled, input:disabled { opacity: .62; cursor: default; }
+.bodies button[data-merged] { text-decoration: line-through; }
+@media (max-width: 520px) {
+  #properties .field { flex-basis: 80px; }
+}
