@@ -36,6 +36,17 @@ export function startExperiment(bodies, time) {
   };
 }
 
+export const schwarzschildRadius = mass => 2 * 6.67430e-11 * mass * 1e24 / 299792458 ** 2 / 1000;
+
+function contactDistance(a, b) {
+  const blackHole = a.kind === 'black-hole' ? a : b.kind === 'black-hole' ? b : null;
+  if (!blackHole) return (a.radius + b.radius) / AU_KM;
+  const other = blackHole === a ? b : a;
+  const tidal = other.radius * Math.cbrt(2 * blackHole.mass / other.mass);
+  const capture = other.id === 'probe' ? blackHole.radius + other.radius : tidal;
+  return Math.max(blackHole.radius + other.radius, capture) / AU_KM;
+}
+
 function merge(state, a, b, at, place) {
   const survivor = a.id === 'sun' || (b.id !== 'sun' && a.mass >= b.mass) ? a : b;
   const removed = survivor === a ? b : a;
@@ -44,14 +55,14 @@ function merge(state, a, b, at, place) {
     survivor.p[axis] = (a.p[axis] * a.mass + b.p[axis] * b.mass) / mass;
     survivor.v[axis] = (a.v[axis] * a.mass + b.v[axis] * b.mass) / mass;
   }
-  survivor.radius = Math.cbrt(a.radius ** 3 + b.radius ** 3);
+  survivor.radius = survivor.kind === 'black-hole' ? schwarzschildRadius(mass) : Math.cbrt(a.radius ** 3 + b.radius ** 3);
   survivor.mass = mass;
   removed.active = false;
   removed.mergedInto = survivor.id;
-  state.events.push({at, survivor:survivor.id, removed:removed.id, place});
+  state.events.push({type:survivor.kind === 'black-hole' ? 'capture' : 'collision', at, survivor:survivor.id, removed:removed.id, place});
 }
 
-function resolveOverlaps(state, at) {
+export function resolveOverlaps(state, at) {
   // Expand the merged sphere before testing for any further contacts.
   let changed;
   do {
@@ -60,7 +71,7 @@ function resolveOverlaps(state, at) {
     for (const [i, a] of active.entries()) {
       if (!a.active) continue;
       for (const b of active.slice(i+1)) {
-        if (!b.active || magnitude(difference(a.p, b.p)) > (a.radius + b.radius) / AU_KM) continue;
+        if (!b.active || magnitude(difference(a.p, b.p)) > contactDistance(a,b)) continue;
         const place = a.p.map((value, axis) => (value + b.p[axis]) / 2);
         merge(state, a, b, at, place);
         changed = true;
@@ -77,7 +88,7 @@ export function applyProperties(state, id, {mass, radius, velocityFactor}) {
     || !Number.isFinite(velocityFactor) || velocityFactor < 0 || velocityFactor > 5) return false;
   const sun = state.bodies[0];
   body.mass = mass;
-  body.radius = radius;
+  body.radius = body.kind === 'black-hole' ? schwarzschildRadius(mass) : radius;
   body.v = body.v.map((value, axis) => {
     const frame = body === sun ? 0 : sun.v[axis];
     return frame + (value - frame) * velocityFactor;
@@ -124,7 +135,7 @@ function drift(state, bodies, step) {
     for (let j = i + 1; j < bodies.length; j++) {
       const a = bodies[i], b = bodies[j];
       const travel = difference(a.v, b.v).map(value => value * step);
-      const fraction = sweptContact(difference(a.p, b.p), travel, (a.radius + b.radius) / AU_KM);
+      const fraction = sweptContact(difference(a.p, b.p), travel, contactDistance(a,b));
       if (fraction === null) continue;
       const place = a.p.map((value, axis) => {
         const first = value + a.v[axis] * step * fraction;
@@ -146,13 +157,14 @@ export function advance(state, days, stepLimit = 160) {
   let remaining = days;
   for (let i=0; i<stepLimit && remaining>1e-10; i++) {
     const active = state.bodies.filter(body => body.active);
-    const {vectors,step} = forces(active, remaining);
+    const {vectors,step} = forces(active, state.blast && state.elapsed-state.blast.at<14 ? Math.min(.075,remaining) : remaining);
     for (const [j, body] of active.entries()) body.v = body.v.map((value,k) => value + vectors[j][k]*step*.5);
     drift(state, active, step);
     const survivors = active.filter(body => body.active);
     const after = forces(survivors, step).vectors;
     for (const [j, body] of survivors.entries()) body.v = body.v.map((value,k) => value + after[j][k]*step*.5);
     state.elapsed += step;
+    state.afterStep?.(state);
     remaining -= step;
   }
   return days - remaining;

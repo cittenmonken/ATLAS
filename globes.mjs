@@ -69,6 +69,13 @@ vec3 surface(vec3 n) {
     float granular = fractal(n*44.0);
     return mix(vec3(1,.20,.015),vec3(1,.88,.49), smoothstep(.20,.77,.40*terrain+.60*granular));
   }
+  if (uBody == 10 || uBody == 11) {
+    float granules = fractal(n*31.0);
+    vec3 ember = uBody == 10 ? vec3(.75,.045,.012) : vec3(.55,.042,.023);
+    vec3 hot = uBody == 10 ? vec3(1,.68,.27) : vec3(.96,.33,.12);
+    return mix(ember,hot,smoothstep(.24,.79,.4*terrain+.6*granules));
+  }
+  if (uBody == 12) return mix(vec3(.32,.52,.91),vec3(.92,.97,1.0),.5+.48*terrain);
   if (uBody == 1) {
     float craters = smoothstep(.28,.54,fractal(n*13.0));
     return mix(vec3(.24,.22,.21),vec3(.72,.67,.59), .65*craters+.35*terrain);
@@ -110,7 +117,7 @@ void main() {
   vec3 local = vec3(cs*normal.x - sn*normal.y, sn*normal.x + cs*normal.y, normal.z);
   float facing = max(dot(normal,uFront),0.0);
   vec3 color = surface(local);
-  if (uBody == 0) {
+  if (uBody == 0 || uBody >= 10) {
     gl_FragColor = vec4(color * (.70+.30*facing),1.0);
     return;
   }
