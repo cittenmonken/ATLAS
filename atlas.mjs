@@ -1,4 +1,4 @@
-import {DEFAULT_ENVIRONMENT,equilibriumTemperature,validEnvironment} from './environment.mjs?v=thermo1';
+import {DEFAULT_ENVIRONMENT,PHYSICAL_CONSTANTS,equilibriumTemperature,modelIssue,validConstants,validEnvironment} from './environment.mjs?v=constants1';
 import {probes} from './probes.mjs?v=aligned1';
 import {initializeTracers} from './tracers.mjs?v=environment1';
 import {DAY, JST, MIN, MAX, TAU, planets, elements, orbitPoint, position} from './orbits.mjs';
@@ -9,12 +9,12 @@ import {nearbyStars} from './nearby-stars.mjs?v=realspace1';
 import {createGlobes} from './globes.mjs?v=inspector1';
 import {constellations,eclipticDirection,LIGHT_YEARS_PER_PC,stars as catalogStars,stellarPosition} from './zodiac.mjs?v=catalog1';
 import {belts,beltPoint,forHost,moons,moonPoint,rings,smallBodies,smallOrbit} from './catalog.mjs?v=aligned1';
-import {advance, applyProperties, AU_KM, instantaneous,LIMITS,orbitEllipse,physical,startExperiment} from './dynamics.mjs?v=thermo1';
+import {advance, applyProperties, AU_KM, gravityOf, instantaneous,LIMITS,orbitEllipse,physical,startExperiment} from './dynamics.mjs?v=constants1';
 
-import {setLateStellarAge,stellarNames,stellarTimeLeft} from './phenomena.mjs?v=inspector1';
+import {setLateStellarAge,stellarNames,stellarTimeLeft} from './phenomena.mjs?v=constants1';
 import {drawBlackHole,drawBlastFront,drawDebris,drawTransient} from './effects.mjs?v=inspector1';
 
-import {moonSpinDays,moonSurfaceGravity,observationalPhysical,orbitalPeriod,renderSpin,spinDays,surfaceGravity} from './metrics.mjs?v=inspector1';
+import {moonSpinDays,moonSurfaceGravity,observationalPhysical,orbitalPeriod,renderSpin,spinDays,surfaceGravity} from './metrics.mjs?v=constants1';
 
 const get = id => document.getElementById(id);
 const sky = get('sky');
@@ -54,6 +54,8 @@ const eventRows = [];
 let replayEvent;
 let target = [0,0,0];
 let tracking;
+let trackingView;
+let slowCalculationMs=0;
 let experiment;
 let environment = DEFAULT_ENVIRONMENT;
 let savedView;
@@ -421,6 +423,7 @@ function setScene(next) {
   savedScenes.set(viewMode,{target,zoom,yaw,elevation});
   viewMode = next;
   tracking = undefined;
+  trackingView = undefined;
   const saved = savedScenes.get(next);
   ({target,zoom,yaw,elevation} = saved ?? {
     target:[0,0,0],zoom:1,yaw:DEFAULT_YAW,elevation:DEFAULT_ELEVATION
@@ -595,7 +598,7 @@ function drawMoonSystem(axes) {
     const tracer = experiment?.tracers?.moons.get(moon.id);
     const color = moonSelection === moon ? '#94d9ffb0' : '#8ba1be65';
     if (tracer && hostState?.active) {
-      const ellipse = orbitEllipse({...tracer,mass:0},hostState);
+      const ellipse = orbitEllipse({...tracer,mass:0},hostState,gravityOf(environment.constants));
       if (ellipse) drawEllipse(ellipse,p=>toScreen(p.map((x,i)=>(x-hostState.p[i])*AU_KM)),color,1);
     } else {
       drawEllipse(referenceEllipse(angle=>moonPoint(moon,time,angle)),toScreen,color,1);
@@ -790,7 +793,7 @@ function draw() {
       const path = trails.get(body.id);
       const state = getState(body);
       const primary = state?.active && strongestPrimary(state);
-      const curve = state ? primary && orbitEllipse(state,primary) : orbits.get(body.id)?.curve;
+      const curve = state ? primary && orbitEllipse(state,primary,gravityOf(environment.constants)) : orbits.get(body.id)?.curve;
       if (curve) {
         drawEllipse(curve,vector=>project(vector,axes),body===selected?'#8ecdeabc':body.group?'#a193b540':'#8096b475',body===selected?1.4:.9,true);
       } else if (path?.length > 1) drawPath(path, axes, body === selected ? '#8ecdeabc' : body.group ? '#a193b540' : '#8096b475', body === selected ? 1.4 : .9);
@@ -940,12 +943,12 @@ function moonMetrics(host,moon) {
     return {fields:Object.fromEntries(['radius','axis','eccentricity','gravity','orbit-period','spin-period','coords'].map(id=>[id,'—'])),
       result:tracer?.hit ? bodyName(tracer.hit)+'に接触' : '追跡終了'};
   }
-  const orbit = tracer && hostState ? instantaneous({...tracer,mass:0},hostState) : null;
+  const orbit = tracer && hostState ? instantaneous({...tracer,mass:0},hostState,gravityOf(environment.constants)) : null;
   const coords = center.map((value,i)=>value-sunPosition[i]+vector[i]/AU_KM);
   const distance = Math.hypot(...coords);
-  const gravity = moonSurfaceGravity(moon);
+  const gravity = moonSurfaceGravity(moon,environment.constants);
   const spin = moonSpinDays(moon);
-  const period = orbit ? orbitalPeriod(orbit.axis,hostState.mass) : moon.p;
+  const period = orbit ? orbitalPeriod(orbit.axis,hostState.mass,environment.constants) : moon.p;
   return {
     fields:{radius:distance.toFixed(5)+' au',axis:orbit && !(orbit.axis>0) ? '—' : Math.round(orbit ? orbit.axis*AU_KM : moon.a).toLocaleString('ja-JP')+' km',
       eccentricity:(orbit?.eccentricity ?? moon.e).toFixed(5),gravity:gravity==null?'—':gravity.toPrecision(4)+' m/s²',
@@ -986,7 +989,7 @@ function details(reference) {
   }
   const custom = getState(selected);
   const active = custom?.active !== false;
-  const current = custom && active ? instantaneous(custom,getState(sun)) : null;
+  const current = custom && active ? instantaneous(custom,getState(sun),gravityOf(environment.constants)) : null;
   const observingOrbit = selected.group && experiment ? smallOrbit(selected,time) : reference?.elements;
   const coords = current?.p ?? (selected.group && experiment ? position(observingOrbit) : reference?.position) ?? [0,0,0];
   const props = custom ?? observationalPhysical(selected.id);
@@ -995,9 +998,9 @@ function details(reference) {
   const ecc = current ? current.eccentricity : base?.e;
   const sec = spinDays(selected,custom);
   const period = selected === sun ? null : selected.group ? 360/selected.orbit[6] : orbitalPeriod(axis,
-    (getState(sun)?.mass ?? physical.sun.mass)+(props?.mass ?? 0));
+    (getState(sun)?.mass ?? physical.sun.mass)+(props?.mass ?? 0),environment.constants);
   const distance = Math.hypot(...coords);
-  const gravity = surfaceGravity(props);
+  const gravity = surfaceGravity(props,environment.constants);
   const text = {
     radius:active?distance.toFixed(5)+' au':'—',
     axis:active&&axis!=null?axis.toFixed(5)+' au':'—',
@@ -1060,8 +1063,8 @@ function update() {
   get('focus-body').disabled = getState(selected)?.active === false || probeById.has(selected.id);
   get('moon-view').setAttribute('aria-pressed',String(Boolean(moonSystem)));
   get('moon-view').textContent = moonSystem ? '軌道に戻る' : '衛星系を見る';
-  get('exit-focus').hidden = !focus && !moonSystem;
-  get('exit-focus').textContent = moonCloseup ? '衛星系に戻る' : '全体に戻る';
+  get('exit-focus').hidden = viewMode!=='solar' || (!focus && !moonSystem && !trackingView);
+  get('exit-focus').textContent = moonCloseup ? '← 衛星系に戻る' : '← 拡大前に戻る';
   for (const name of ['solar','earth','stars','sky']) get('view-'+name).setAttribute('aria-pressed',String(name===viewMode));
   get('view-earth').disabled = !bodyVector(earth) && Boolean(experiment);
   get('center-body').disabled = viewMode !== 'solar' || getState(selected)?.active === false;
@@ -1409,37 +1412,78 @@ get('measure-ping').addEventListener('click',async()=>{
 });
 
 function updateEnvironment() {
-  fieldValue('environment-state','適用中 '+environment.temperature+' K · '+environment.density+' kg/m³');
+  const constants=environment.constants;
+  const changed=Object.entries(constants).filter(([key,value])=>value!==PHYSICAL_CONSTANTS[key]);
+  const notation={gravity:'G',lightSpeed:'c',radiation:'σ'};
+  fieldValue('environment-state','適用中 '+environment.temperature+' K · '+environment.density+' kg/m³'
+    +changed.map(([key,value])=>' · '+notation[key]+' '+value.toPrecision(5)).join(''));
   const center=bodyVector(sun);
   const primary=moonSystem && moonSelection ? bodyVector(moonSystem) : null;
   const selectedPosition=moonSystem && moonSelection
     ? primary && moonVector(moonSelection)?.map((x,i)=>x/AU_KM+primary[i])
     : bodyVector(selected);
   const distance=selectedPosition && center ? Math.hypot(...selectedPosition.map((x,i)=>x-center[i])) : 0;
-  const temperature=equilibriumTemperature(environment.temperature,distance,getState(sun)?.kind!=='black-hole');
+  const temperature=equilibriumTemperature(environment.temperature,distance,getState(sun)?.kind!=='black-hole',environment.constants.radiation);
   const name=moonSystem && moonSelection ? moonSelection.name : bodyName(selected.id);
   fieldValue('environment-equilibrium',temperature!==null
     ? name+'の推定平衡温度 '+temperature.toFixed(1)+' K'
     : '推定平衡温度 —（中心星または位置データなし）');
 }
 
-get('environment-form').addEventListener('submit',event=>{
-  event.preventDefault();
-  const temperature=get('environment-temperature').valueAsNumber;
-  const density=get('environment-density').valueAsNumber;
-  if (!validEnvironment(temperature,density)) return;
+const constantFields = Object.keys(PHYSICAL_CONSTANTS);
+const calculationMessages = {
+  bounds:'温度は0〜3000 K、密度は0〜0.001 kg/m³、各定数は標準値の10⁻⁶〜10⁶倍の範囲で指定してください。入力前の状態から再開できます。',
+  relativity:'天体の速度が設定した光速の30%に達しました。ニュートン力学の近似範囲を超えるため、一時停止しました。光速を上げるか引力を下げると再開できます。',
+  'non-finite':'この条件では有効な数値を保てませんでした。最後に計算できた状態で停止しました。定数や天体の設定を戻して再開できます。',
+  budget:'指定した進行倍率に計算が追いつきませんでした。最後に計算できた状態で停止しました。倍率を下げるか、定数や天体の設定を調整してください。'
+};
+
+function showCalculationIssue(reason) {
   setRunning(false);
-  environment={temperature,density};
-  // Thermal readouts are also available in standard mode. Only drag needs integration.
-  if (density || experiment) {
-    experiment ??= startExperiment(bodies,time);
+  const dialog=get('calculation-dialog');
+  fieldValue('calculation-reason',calculationMessages[reason]);
+  if (!dialog.open) dialog.showModal();
+}
+
+function fillConstants(constants) {
+  for (const key of constantFields) get('constant-'+key).value=String(constants[key]);
+}
+
+function applyEnvironment(restoreConstants=false) {
+  const temperature=restoreConstants ? environment.temperature : get('environment-temperature').valueAsNumber;
+  const density=restoreConstants ? environment.density : get('environment-density').valueAsNumber;
+  const constants=restoreConstants ? PHYSICAL_CONSTANTS
+    : Object.fromEntries(constantFields.map(key=>[key,get('constant-'+key).valueAsNumber]));
+  if (!validEnvironment(temperature,density) || !validConstants(constants)) {
+    showCalculationIssue('bounds');
+    return;
+  }
+  const next={temperature,density,constants};
+  if (density || experiment || constants.gravity!==PHYSICAL_CONSTANTS.gravity || constants.lightSpeed!==PHYSICAL_CONSTANTS.lightSpeed) {
+    const candidate=experiment ?? startExperiment(bodies,time);
+    const issue=modelIssue({...candidate,environment:next});
+    if (issue) {showCalculationIssue(issue);return;}
+    experiment=candidate;
     experiment.tracers ??= initializeTracers(experiment,AU_KM);
-    experiment.environment=environment;
+    experiment.environment=next;
     syncProperties();
     samplePaths(true);
   }
+  setRunning(false);
+  environment=next;
+  fillConstants(constants);
+  if (restoreConstants) {
+    get('environment-temperature').value=String(temperature);
+    get('environment-density').value=String(density);
+  }
   update();
+}
+
+get('environment-form').addEventListener('submit',event=>{
+  event.preventDefault();
+  applyEnvironment();
 });
+get('reset-constants').addEventListener('click',()=>applyEnvironment(true));
 
 function evolve(days) {
   if (!experiment) {
@@ -1448,8 +1492,15 @@ function evolve(days) {
   }
   const since = experiment.events.length;
   const started = performance.now();
-  const elapsed = advance(experiment,days);
+  const draft=structuredClone({...experiment,events:[]});
+  const elapsed = advance(draft,days,160,started+28);
   physicsMs = performance.now()-started;
+  if (draft.lastIssue) {
+    showCalculationIssue(draft.lastIssue);
+    return 0;
+  }
+  draft.events=experiment.events.concat(draft.events);
+  experiment=draft;
   time = experiment.time+experiment.elapsed*DAY;
   samplePaths();
   collectTracerImpacts();
@@ -1459,6 +1510,7 @@ function evolve(days) {
 
 function setRunning(play) {
   running = play;
+  slowCalculationMs=0;
   cancelAnimationFrame(frame);
   previous = undefined;
   get('play').setAttribute('aria-label', play ? '一時停止' : '再生');
@@ -1473,7 +1525,14 @@ function tick(now) {
   if (!running) return;
   if (previous !== undefined) {
     const days = Math.min((now-previous)/1000,.1)*Number(get('speed').value);
-    evolve(days);
+    const elapsed=evolve(days);
+    if (!running) {update();return;}
+    slowCalculationMs=elapsed<days*.7 ? slowCalculationMs+Math.min(now-previous,100) : 0;
+    if (slowCalculationMs>1300) {
+      showCalculationIssue('budget');
+      update();
+      return;
+    }
     if (!experiment && time === MAX) {
       setRunning(false);
       setStatus('計算できる期間の端に到達しました。');
@@ -1533,6 +1592,7 @@ function chooseProbe(probe) {
   selectBody(probe);
   const vector=bodyVector(probe);
   if (vector) {
+    trackingView ??= {target,zoom,solarOffset};
     tracking={body:probe,anchor:solarPoint(vector)};
     target=tracking.anchor;
     solarOffset=[0,0];
@@ -1572,6 +1632,7 @@ get('zoom-body').addEventListener('click',()=>{
     return;
   }
   const anchor = solarPoint(vector);
+  trackingView ??= {target,zoom,solarOffset};
   tracking = {body,anchor};
   solarOffset = [0,0];
   target = anchor;
@@ -1731,6 +1792,8 @@ get('reset-experiment').addEventListener('click', () => {
   const referenceTime = clamp(time);
   experiment = undefined;
   environment = DEFAULT_ENVIRONMENT;
+  fillConstants(PHYSICAL_CONSTANTS);
+  trackingView=undefined;
   get('environment-temperature').value=String(environment.temperature);
   get('environment-density').value=String(environment.density);
   tracking = undefined;
@@ -1769,7 +1832,14 @@ get('exit-focus').addEventListener('click', () => {
   } else if (moonSystem) {
     closeMoonSystem();
     update();
-  } else toggleFocus();
+  } else if (focus) {
+    toggleFocus();
+  } else if (trackingView) {
+    ({target,zoom,solarOffset}=trackingView);
+    tracking=undefined;
+    trackingView=undefined;
+    update();
+  }
   sky.focus({preventScroll:true});
 });
 for (const id of ['play','quick-play']) {
@@ -1786,7 +1856,8 @@ get('next').addEventListener('click', () => {
   }
   setRunning(false);
   const days = evolve(1);
-  setStatus(days < 1-1e-9 ? '接近中の天体を細かい刻みで計算しています。' : '');
+  if (!get('calculation-dialog').open && days<.01) showCalculationIssue('budget');
+  else if (!get('calculation-dialog').open) setStatus(days < 1-1e-9 ? '接近中の天体を細かい刻みで計算しています。' : '');
   update();
 });
 get('today').addEventListener('click', () => setTime(today()));

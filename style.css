@@ -376,3 +376,24 @@ button:disabled, input:disabled { opacity: .62; cursor: default; }
 .event-panel-content { padding: 0 10px 10px; max-height: min(46vh,350px); overflow: auto; }
 .event-panel-content .field select { width: 100%; }
 .event-panel #impact-list { max-height: 150px; }
+
+.quick-zoom #exit-focus {
+  position: static;
+  width: 100%;
+  min-height: 44px;
+  background: #192d44;
+  border-color: #5b7795;
+}
+#calculation-dialog {
+  width: min(420px, calc(100vw - 36px));
+  max-height: 80dvh;
+  padding: 19px;
+  border: 1px solid #55708e;
+  border-radius: 14px;
+  background: #111e2d;
+  color: var(--text);
+}
+#calculation-dialog::backdrop { background: #000a; }
+#calculation-dialog h2 { margin: 0; font-size: 18px; }
+#calculation-dialog p { font-size: 14px; }
+#environment-form .field { min-width: 0; }

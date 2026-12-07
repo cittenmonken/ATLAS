@@ -1,10 +1,9 @@
+import {PHYSICAL_CONSTANTS} from './environment.mjs?v=constants1';
 const AU_KM = 149597870.7;
 const DAY_SECONDS = 86400;
 const YEAR_DAYS = 365.25;
 const SOLAR_RADIUS = 695700;
 const SOLAR_MASS = 1988409.87;
-const C = 299792458;
-const G_SI = 6.67430e-11;
 
 const norm = vector => Math.hypot(...vector);
 const sub = (a,b) => a.map((x,i) => x-b[i]);
@@ -12,7 +11,8 @@ const scale = (vector,factor) => vector.map(x => x*factor);
 const dot = (a,b) => a.reduce((sum,x,i) => sum+x*b[i],0);
 const clamp = (x,min,max) => Math.max(min,Math.min(max,x));
 
-export const schwarzschildRadius = mass => 2 * G_SI * mass * 1e24 / C ** 2 / 1000;
+export const schwarzschildRadius = (mass,constants=PHYSICAL_CONSTANTS) =>
+  2*constants.gravity*mass*1e24/constants.lightSpeed**2/1000;
 
 export const stellarNames = {
   'expanded-star':'膨張した恒星',
@@ -95,10 +95,13 @@ export function evolveStar(state) {
   propagateBlast(state);
   const clock = state.stellar;
   const sun = state.bodies.find(body => body.id === 'sun' && body.active);
-  if (!clock || !sun || remnantKinds.has(sun.kind)) return;
+  if (!clock || !sun) return;
+  const constants=state.environment?.constants;
+  if (sun.kind==='black-hole') sun.radius=schwarzschildRadius(sun.mass,constants);
+  if (remnantKinds.has(sun.kind)) return;
   const before = {kindBefore:sun.kind,radiusBefore:sun.radius,massBefore:sun.mass};
   const m = clock.initialMass/SOLAR_MASS;
-  const horizon = schwarzschildRadius(sun.mass);
+  const horizon = schwarzschildRadius(sun.mass,constants);
   if (sun.radius <= horizon) {
     sun.kind = 'black-hole';
     sun.radius = horizon;
@@ -134,7 +137,7 @@ export function evolveStar(state) {
   } else if (m >= 25) {
     sun.mass *= .86;
     sun.kind = 'black-hole';
-    sun.radius = schwarzschildRadius(sun.mass);
+    sun.radius = schwarzschildRadius(sun.mass,constants);
     stellarEvent(state,sun,'collapse',before);
   } else {
     const remnantMass = clamp(1.35+.026*(m-8),1.35,1.85)*SOLAR_MASS;

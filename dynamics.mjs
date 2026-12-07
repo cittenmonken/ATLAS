@@ -1,13 +1,14 @@
-import {applyGasDrag} from './environment.mjs?v=thermo1';
+import {applyGasDrag,modelIssue,PHYSICAL_CONSTANTS} from './environment.mjs?v=constants1';
 import {advanceTracers} from './tracers.mjs?v=environment1';
 import {DAY, MIN, MAX, elements, position} from './orbits.mjs';
-import {detectFlybys, evolveStar, schwarzschildRadius, startStellarClock, stellarMassChanged} from './phenomena.mjs?v=inspector1';
+import {detectFlybys, evolveStar, schwarzschildRadius, startStellarClock, stellarMassChanged} from './phenomena.mjs?v=constants1';
 
 export {schwarzschildRadius};
 
 export const AU_KM = 149597870.7;
 export const LIMITS = {mass:1.8e8,radius:6.75e9,velocityFactor:7.5};
-export const G = 6.67430e-11 * 1e24 * 86400 ** 2 / (AU_KM * 1000) ** 3;
+export const G = PHYSICAL_CONSTANTS.gravity * 1e24 * 86400 ** 2 / (AU_KM * 1000) ** 3;
+export const gravityOf = constants => G*((constants?.gravity ?? PHYSICAL_CONSTANTS.gravity)/PHYSICAL_CONSTANTS.gravity);
 export const physical = {
   sun: {mass:1988409.87, radius:695700},
   mercury: {mass:.330103, radius:2439.4},
@@ -89,11 +90,12 @@ function interact(state,a,b,at,normal,forceContact=false) {
   const angle = Math.acos(Math.min(1,cosine))*180/Math.PI;
   const radius = Math.cbrt(a.radius**3+b.radius**3);
   const radiusAu = radius/AU_KM;
-  const binding = .6*G*totalMass/radiusAu;
+  const g=gravityOf(state.environment?.constants);
+  const binding = .6*g*totalMass/radiusAu;
   const reduced = a.mass*b.mass/totalMass;
   const specific = .5*(reduced/totalMass)*speed**2;
   const contact = contactDistance(a,b);
-  const escape = Math.sqrt(2*G*totalMass/contact);
+  const escape = Math.sqrt(2*g*totalMass/contact);
   const central = a.id === 'sun' || b.id === 'sun';
   const blackHole = a.kind === 'black-hole' ? a : b.kind === 'black-hole' ? b : null;
   const place = a.p.map((value,i) => (value*b.radius+b.p[i]*a.radius)/(a.radius+b.radius));
@@ -124,7 +126,7 @@ function interact(state,a,b,at,normal,forceContact=false) {
   survivor.v = velocity;
   survivor.mass = totalMass*(1-ejected);
   survivor.rotationUnknown = true;
-  if (blackHole) survivor.radius = schwarzschildRadius(survivor.mass);
+  if (blackHole) survivor.radius = schwarzschildRadius(survivor.mass,state.environment?.constants);
   else if (central) survivor.radius *= Math.cbrt(survivor.mass/oldMass);
   else survivor.radius = radius*Math.cbrt(1-ejected);
   if (survivor.id === 'sun') stellarMassChanged(state,oldMass);
@@ -169,7 +171,7 @@ export function applyProperties(state, id, {mass, radius, velocityFactor}) {
   const sun = state.bodies[0];
   const oldMass = body.mass;
   body.mass = mass;
-  body.radius = body.kind === 'black-hole' ? schwarzschildRadius(mass) : radius;
+  body.radius = body.kind === 'black-hole' ? schwarzschildRadius(mass,state.environment?.constants) : radius;
   body.v = body.v.map((value, axis) => {
     const frame = body === sun ? 0 : sun.v[axis];
     return frame + (value - frame) * velocityFactor;
@@ -178,7 +180,7 @@ export function applyProperties(state, id, {mass, radius, velocityFactor}) {
   return true;
 }
 
-function forces(bodies, remaining) {
+function forces(bodies, remaining, g) {
   const vectors = bodies.map(() => [0,0,0]);
   let step = Math.min(.5, remaining);
   for (let i = 0; i < bodies.length; i++) {
@@ -186,13 +188,13 @@ function forces(bodies, remaining) {
       const a = bodies[i], b = bodies[j];
       const delta = difference(b.p, a.p);
       const distance = Math.max(1e-12, magnitude(delta));
-      const factor = G / (distance ** 3);
+      const factor = g / (distance ** 3);
       for (let k = 0; k < 3; k++) {
         vectors[i][k] += factor * b.mass * delta[k];
         vectors[j][k] -= factor * a.mass * delta[k];
       }
       const speed = magnitude(difference(a.v, b.v));
-      const dynamicalTime = Math.sqrt(distance ** 3 / (G * (a.mass + b.mass)));
+      const dynamicalTime = Math.sqrt(distance ** 3 / (g * (a.mass + b.mass)));
       const travelTime = speed > 0 ? distance / speed : Infinity;
       step = Math.min(step, Math.max(1e-7, .08 * Math.min(dynamicalTime, travelTime)));
     }
@@ -244,7 +246,7 @@ function drift(state,bodies,step) {
   resolveOverlaps(state,state.elapsed+step);
 }
 
-function traceDebris(state,active,step) {
+function traceDebris(state,active,step,g) {
   if (!state.debris?.length) return;
   const tracked = [];
   for (const piece of state.debris) {
@@ -258,7 +260,7 @@ function traceDebris(state,active,step) {
         intercepted = true;
         break;
       }
-      const pull = G*body.mass/distance**3;
+      const pull = g*body.mass/distance**3;
       for (let i=0;i<3;i++) force[i] += delta[i]*pull;
     }
     if (intercepted) continue;
@@ -269,18 +271,22 @@ function traceDebris(state,active,step) {
   state.debris = tracked;
 }
 
-export function advance(state, days, stepLimit = 160) {
+export function advance(state, days, stepLimit = 160, deadline = Infinity) {
+  const g=gravityOf(state.environment?.constants);
   let remaining = days;
   state.lastSteps = 0;
+  state.lastIssue = modelIssue(state);
+  if (state.lastIssue) return 0;
   if (remaining > 1e-10) {
     evolveStar(state);
     resolveOverlaps(state,state.elapsed);
   }
   for (let i=0; i<stepLimit && remaining>1e-10; i++) {
+    if (i>0 && performance.now()>=deadline) break;
     const active = state.bodies.filter(body => body.active);
     state.lastSteps++;
     const starts = state.tracers && new Map(active.map(body=>[body.id,[...body.p]]));
-    const {vectors,step} = forces(active, state.blast && state.elapsed-state.blast.at<14 ? Math.min(.075,remaining) : remaining);
+    const {vectors,step} = forces(active, state.blast && state.elapsed-state.blast.at<14 ? Math.min(.075,remaining) : remaining,g);
     for (const [j, body] of active.entries()) body.v = body.v.map((value,k) => value + vectors[j][k]*step*.5);
     const density=state.environment?.density;
     if (density) {
@@ -290,27 +296,31 @@ export function advance(state, days, stepLimit = 160) {
     }
     drift(state, active, step);
     const survivors = active.filter(body => body.active);
-    const after = forces(survivors, step).vectors;
+    const after = forces(survivors, step,g).vectors;
     for (const [j, body] of survivors.entries()) body.v = body.v.map((value,k) => value + after[j][k]*step*.5);
+    state.lastIssue=modelIssue(state);
+    if (state.lastIssue) break;
     if (starts) {
       const primary = survivors.map(body=>({...body,start:starts.get(body.id),end:body.p}));
-      advanceTracers(state.tracers.active,primary,step,G,AU_KM,sweptContact);
+      advanceTracers(state.tracers.active,primary,step,g,AU_KM,sweptContact);
     }
     state.elapsed += step;
-    traceDebris(state,survivors,step);
+    traceDebris(state,survivors,step,g);
     evolveStar(state);
     resolveOverlaps(state,state.elapsed);
-    detectFlybys(state,G);
+    detectFlybys(state,g);
     remaining -= step;
+    state.lastIssue=modelIssue(state);
+    if (state.lastIssue) break;
   }
   return days - remaining;
 }
 
-export function instantaneous(body, sun) {
+export function instantaneous(body, sun,g=G) {
   const p = difference(body.p, sun.p), v = difference(body.v, sun.v);
   const distance = magnitude(p), speed = magnitude(v);
   if (body === sun || distance === 0) return {p, distance, speed, axis:null, eccentricity:null};
-  const mu = G * (sun.mass + body.mass);
+  const mu = g * (sun.mass + body.mass);
   const inverseAxis = 2 / distance - speed ** 2 / mu;
   const eccentricity = magnitude(p.map((value, i) => {
     return (speed ** 2 / mu - 1 / distance) * value - dot(p, v) / mu * v[i];
@@ -318,8 +328,8 @@ export function instantaneous(body, sun) {
   return {p, distance, speed, axis:Math.abs(inverseAxis) > 1e-12 ? 1/inverseAxis : null, eccentricity};
 }
 
-export function orbitEllipse(body,primary) {
-  const relative = instantaneous(body,primary);
+export function orbitEllipse(body,primary,g=G) {
+  const relative = instantaneous(body,primary,g);
   const {axis,eccentricity,p,distance} = relative;
   if (!(axis>0 && eccentricity<1 && distance>0)) return null;
   const v = difference(body.v,primary.v);
@@ -327,7 +337,7 @@ export function orbitEllipse(body,primary) {
   const h = cross(p,v);
   const normalLength = magnitude(h);
   if (!normalLength) return null;
-  const mu = G*(primary.mass+body.mass);
+  const mu = g*(primary.mass+body.mass);
   const ex = cross(v,h).map((x,i)=>x/mu-p[i]/distance);
   const unit = eccentricity>1e-7 ? ex.map(x=>x/eccentricity) : p.map(x=>x/distance);
   const side = cross(h.map(x=>x/normalLength),unit);

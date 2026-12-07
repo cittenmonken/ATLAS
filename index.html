@@ -7,8 +7,8 @@
   <meta name="description" content="太陽系を探索する、千葉工業大学 文化会 天文研究部の軌道シミュレーター。">
   <title>ATLAS | 3D太陽系シミュレーター</title>
   <link rel="icon" href="./favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="./style.css?v=thermo1">
-  <script type="module" src="./atlas.mjs?v=thermo1"></script>
+  <link rel="stylesheet" href="./style.css?v=constants1">
+  <script type="module" src="./atlas.mjs?v=constants1"></script>
 </head>
 <body>
 <div id="viewport">
@@ -65,6 +65,7 @@
         </dl>
       </aside>
       <div class="quick-zoom" id="quick-zoom">
+        <button type="button" id="exit-focus" hidden>← 全体に戻る</button>
         <button type="button" id="quick-play" aria-pressed="false">▶ 再生</button>
         <div class="quick-zoom-row" id="quick-zoom-row">
           <label class="visually-hidden" for="quick-body">拡大する天体・探査機</label>
@@ -72,7 +73,6 @@
           <button type="button" id="zoom-body">拡大</button>
         </div>
       </div>
-      <button type="button" id="exit-focus" hidden>← 軌道に戻る</button>
     </div>
 
     <button type="button" class="sheet-backdrop" id="sheet-backdrop" aria-label="設定を閉じる" tabindex="-1" hidden></button>
@@ -99,7 +99,7 @@
             <button type="button" id="next" aria-label="1日後">+1日</button>
           </div>
           <label class="field">日付（JST）<input id="date" type="date" min="1800-01-01" max="2050-12-31" required></label>
-          <label class="field">進行倍率<select id="speed"><option value="1" selected>×1</option><option value="2">×2</option><option value="4">×4</option><option value="8">×8</option><option value="10">×10</option><option value="15">×15</option><option value="30">×30</option><option value="45">×45</option></select></label>
+          <label class="field">進行倍率<select id="speed"><option value="1">×1</option><option value="5">×5</option><option value="10">×10</option><option value="15">×15</option><option value="25">×25</option><option value="50">×50</option><option value="75">×75</option><option value="100">×100</option><option value="125">×125</option><option value="150">×150</option></select></label>
           <button type="button" id="today">今日</button>
           <p class="status" id="status" role="status" hidden></p>
         </div>
@@ -175,14 +175,19 @@
         </details>
         <details class="model" id="environment">
           <summary>環境</summary>
-          <form id="environment-form">
+          <form id="environment-form" novalidate>
             <label class="field">背景温度（K）<input id="environment-temperature" type="number" min="0" max="3000" step="any" value="2.725" required></label>
             <label class="field">ガスの質量密度（kg/m³）<input id="environment-density" type="number" min="0" max="0.001" step="any" value="0" required></label>
+            <label class="field">万有引力定数 G（m³/kg/s²）<input id="constant-gravity" type="number" step="any" inputmode="text" value="6.67430e-11" required></label>
+            <label class="field">光速 c（m/s）<input id="constant-lightSpeed" type="number" step="any" inputmode="text" value="299792458" required></label>
+            <label class="field">ステファン＝ボルツマン定数 σ（W/m²/K⁴）<input id="constant-radiation" type="number" step="any" inputmode="text" value="5.670374419e-8" required></label>
             <button type="submit">環境を適用</button>
+            <button type="button" id="reset-constants">定数を標準値に戻す</button>
           </form>
           <p id="environment-state" role="status"></p>
           <p id="environment-equilibrium"></p>
           <p>背景温度は標準の太陽光を含めた推定平衡温度に反映します。密度が高いほど、時間を進めたときに惑星の軌道はガス抵抗の影響を受けます。</p>
+          <p>Gは引力と軌道、cはブラックホールの判定半径、σは推定平衡温度に反映します。恒星の寿命モデルや光が届くまでの時間は定数変更で再計算しません。</p>
           <p>一様なガスと黒体を仮定したモデルです。大気・融解・蒸発・ガス自体の重力は計算しません。温度表示に使う太陽光の強さは標準値です。</p>
         </details>
         <details class="model" id="processing">
@@ -213,6 +218,11 @@
         </details>
       </div>
     </section>
+    <dialog id="calculation-dialog" aria-labelledby="calculation-title">
+      <h2 id="calculation-title">計算を一時停止しました</h2>
+      <p id="calculation-reason"></p>
+      <form method="dialog"><button type="submit" autofocus>閉じる</button></form>
+    </dialog>
     <noscript>シミュレーターの利用にはJavaScriptが必要です。</noscript>
   </main>
 </div>

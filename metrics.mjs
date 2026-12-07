@@ -1,4 +1,4 @@
-import {G,physical} from './dynamics.mjs?v=inspector1';
+import {gravityOf,physical} from './dynamics.mjs?v=constants1';
 
 const SI_G = 6.67430e-11;
 const DAY_SECONDS = 86400;
@@ -35,23 +35,23 @@ export function spinDays(body,state) {
   return rotations[body.id] ?? smallPhysical[body.id]?.spin ?? null;
 }
 
-export function surfaceGravity(props) {
+export function surfaceGravity(props,constants) {
   if (!props?.radius || props.kind === 'black-hole') return null;
-  return SI_G*props.mass*1e24/(props.radius*1000)**2;
+  return (constants?.gravity ?? SI_G)*props.mass*1e24/(props.radius*1000)**2;
 }
 
 export function moonSpinDays(moon) {
   return {moon:27.321661,charon:6.3872}[moon.id] ?? null;
 }
 
-export function moonSurfaceGravity(moon) {
+export function moonSurfaceGravity(moon,constants) {
   const data = moonGravity[moon.id];
-  return data ? data[0]*1000/data[1]**2 : null;
+  return data ? data[0]*1000/data[1]**2*((constants?.gravity ?? SI_G)/SI_G) : null;
 }
 
-export function orbitalPeriod(axis,totalMass) {
+export function orbitalPeriod(axis,totalMass,constants) {
   return Number.isFinite(axis) && axis > 0 && totalMass > 0
-    ? 2*Math.PI*Math.sqrt(axis**3/(G*totalMass))
+    ? 2*Math.PI*Math.sqrt(axis**3/(gravityOf(constants)*totalMass))
     : null;
 }
 
