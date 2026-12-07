@@ -7,15 +7,22 @@
   <meta name="description" content="太陽系の惑星を探索する、千葉工業大学天文研究部の軌道シミュレーター。">
   <title>ATLAS | 3D太陽系シミュレーター</title>
   <link rel="icon" href="./favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="./style.css?v=catalog1">
-  <script type="module" src="./atlas.mjs?v=catalog1"></script>
+  <link rel="stylesheet" href="./style.css?v=realspace1">
+  <script type="module" src="./atlas.mjs?v=realspace1"></script>
 </head>
 <body>
 <div id="viewport">
+  <div class="top-controls" id="top-controls">
   <header class="top">
     <a class="brand" href="./" aria-label="ATLAS ホーム"><img src="./favicon.svg" alt="" width="32" height="32">ATLAS</a>
     <div class="heading"><h1>3D太陽系シミュレーター</h1><span>千葉工業大学 天文研究部</span></div>
   </header>
+  <nav class="scene-modes" id="scene-modes" aria-label="表示空間">
+    <button type="button" id="view-solar" aria-pressed="true">太陽系</button>
+    <button type="button" id="view-stars" aria-pressed="false">恒星空間</button>
+    <button type="button" id="view-sky" aria-pressed="false">太陽からの星空</button>
+  </nav>
+  </div>
   <main>
     <div id="sky" class="sky" tabindex="0" role="region" aria-label="太陽系3Dビュー。ドラッグまたは矢印キーで回転し、2本指で移動します。">
       <canvas id="map" aria-hidden="true"></canvas>
@@ -23,7 +30,9 @@
       <canvas id="effects" aria-hidden="true"></canvas>
       <div class="scene-caption">
         <p id="camera-tip">1本指で回転 · 2本指で移動・拡大</p>
-        <p id="scale-note">太陽系全体 · 距離を圧縮表示</p>
+        <p id="scale-note">太陽系 · 距離比を実寸表示</p>
+        <p id="distance-scale" class="distance-scale"><span id="distance-line" aria-hidden="true"></span><span id="distance-number"></span></p>
+        <p id="star-scene-note" hidden></p>
         <p id="impact-note" aria-live="polite" hidden></p>
       </div>
       <button type="button" id="exit-focus" hidden>← 軌道に戻る</button>
@@ -41,6 +50,7 @@
       <div class="sheet-content" id="sheet-content" inert>
         <div class="settings">
           <button type="button" id="catalog-jump">観測レイヤー</button>
+          <button type="button" id="center-body">選択天体を中央へ</button>
           <button type="button" id="tilt" aria-pressed="false">真上から</button>
           <button type="button" id="focus-body" aria-pressed="false">天体を拡大</button>
           <button type="button" id="moon-view" aria-pressed="false">衛星系を見る</button>
@@ -82,7 +92,11 @@
             <label class="field">星座を探す<select id="constellation-select"><option value="">星座を選択</option></select></label>
             <label class="field">星の位置<select id="star-select" disabled><option value="">星を選択</option></select></label>
           </div>
-          <p id="star-readout" class="physical-readout">J2000の恒星方向を太陽系の背景に投影します。</p>
+          <p id="star-readout" class="physical-readout">星を選ぶと、太陽から見た方向と既知の距離を表示します。</p>
+          <div class="catalog-actions">
+            <button type="button" id="show-depth" disabled>星座を実距離の3Dで見る</button>
+            <button type="button" id="show-star" disabled>選択した星を3Dで見る</button>
+          </div>
           <div class="catalog-checks">
             <label><input type="checkbox" id="small-visible" checked>準惑星・外縁天体・小惑星</label>
             <label><input type="checkbox" id="belts-visible" checked>小惑星帯・カイパーベルト</label>
@@ -117,8 +131,8 @@
           <summary>計算モデルと精度</summary>
           <p>NASA/JPLの近似軌道要素（Table 1）を日付に合わせて更新し、ケプラー方程式を解いて太陽中心・J2000黄道座標を求めています。対象期間は1800〜2050年。地球は地球と月の共通重心で表現しています。</p>
           <p>進行倍率×1は実時間1秒につきシミュレーション内の1日です。重力実験はJPL近似位置とそこから求めた速度で開始し、ニュートンの万有引力で発展させます。接触は3D距離と半径で判定し、接触角度・相対速度・重力結合エネルギーに応じて合体、破砕、かすめ衝突に分かれます。発光と衝撃波は模式表示で、破片は重力を受ける追跡点です。恒星の進化は質量と年齢による簡略モデルです。超新星の噴出物による力積とブラックホールの潮汐破壊は近似計算です。実験中の過去への移動は、標準の太陽系へ戻してから行えます。</p>
-          <p>星座の線はd3-celestial、各星の距離はYale Bright Star Catalogueの座標とHipparcos年周視差を照合した値です。星座に一つの距離はありません。全天表示は一度に見えている半球を描画します。星の固有運動や観測時の視差は反映していません。</p>
-          <p>入力は日本時間の午前0時を基準とし、UTCからのユリウス日をTDBの近似として使用します。表示桁数は計算結果の精度を表しません。天体の描画サイズは見やすさのために拡大しています。全体表示では距離を非線形に圧縮しています。画面で重なって見える場合も、衝突判定には実際の3D距離と半径を使います。</p>
+          <p>星座の線はd3-celestial、各星の距離はYale Bright Star Catalogueの座標とHipparcos年周視差を照合した値です。星座に一つの距離はありません。「太陽からの星空」は見える方向だけを描きます。「恒星空間」では距離が得られた星を、太陽を原点として光年単位で配置します。固有運動と観測時の視差は反映していません。</p>
+          <p>入力は日本時間の午前0時を基準とし、UTCからのユリウス日をTDBの近似として使用します。表示桁数は計算結果の精度を表しません。太陽系の地図は線形の距離比で描画します。画面上で半径が小さすぎる天体は目印の点で表します。拡大ビューは表面や輪を見るための表示です。衝突には実際の3D距離と半径を使います。</p>
           <p>小天体は二体軌道の近似、衛星はJPL平均軌道要素による近似です。衛星と小天体は観測用で、重力実験の加害天体には含みません。帯の点は分布を示す模式表示です。</p>
           <p>惑星表面は観察のための模式的な描画です。地表の地理、雲、模様、自転位相、環の向きは時刻に対応する観測データを使っていません。</p>
           <p><a href="https://ssd.jpl.nasa.gov/planets/approx_pos.html">NASA/JPL 惑星位置の近似式と公称誤差 ↗</a> · <a href="https://ssd.jpl.nasa.gov/planets/phys_par.html">惑星の質量と平均半径 ↗</a> · <a href="./LICENSE-d3-celestial.txt">星座データのライセンス ↗</a></p>

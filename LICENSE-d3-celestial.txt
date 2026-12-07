@@ -27,3 +27,6 @@ IAU Catalog of Star Names, Working Group on Star Names
 https://www.pas.rochester.edu/~emamajek/WGSN/IAU-CSN.txt
 ATLAS matches J2000 line vertices to catalogued stars by angular proximity.
 Distances remain absent where no parallax-derived match is available.
+
+Proxima Centauri supplemental data: SIMBAD, CDS Strasbourg (Gaia EDR3 J2000-propagated ICRS position and parallax).
+https://simbad.cds.unistra.fr/simbad/sim-id?Ident=Proxima+Centauri

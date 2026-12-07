@@ -2,13 +2,23 @@ export const DEFAULT_YAW = -0.42;
 export const DEFAULT_ELEVATION = 0.96;
 export const TOP_ELEVATION = Math.PI / 2;
 export const MAX_ZOOM = 200;
-const RADIUS = Math.log1p(33);
-const MIN_DEPTH = 0.17;
+export const SOLAR_UNIT_AU = 60;
+export const STELLAR_UNIT_LY = 20;
+export const AU_PER_LIGHT_YEAR = 63241.077;
 
-export const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-export const pixelsPerUnit = (width, height, zoom) => Math.min(width, height) * .365 * zoom;
+export const dot = (a,b) => a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+export const pixelsPerUnit = (width,height,zoom,frame) => Math.min(width,frame?.height ?? height)*.43*zoom;
+export const solarPoint = vector => vector.map(value=>value/SOLAR_UNIT_AU);
+export const stellarPoint = vector => vector.map(value=>value/STELLAR_UNIT_LY);
 
-export function camera(yaw, elevation) {
+export function sceneFrame(width,height,header,footer) {
+  const top = Math.min(Math.max(0,header),height*.36);
+  const bottom = Math.min(Math.max(0,footer),height*.30);
+  const usable = Math.max(1,height-top-bottom);
+  return {cx:width/2,cy:top+usable/2,height:usable,top,bottom:top+usable};
+}
+
+export function camera(yaw,elevation) {
   const s = Math.sin(yaw), c = Math.cos(yaw);
   const height = Math.sin(elevation), horizontal = Math.cos(elevation);
   return {
@@ -18,27 +28,35 @@ export function camera(yaw, elevation) {
   };
 }
 
-export function compress(vector) {
-  const distance = Math.hypot(...vector);
-  const scale = distance ? Math.log1p(distance) / (distance * RADIUS) : 1 / RADIUS;
-  return vector.map(component => component * scale);
-}
-
-export function projectDisplay(vector, axes, target, zoom, width, height) {
-  const relative = vector.map((component,i) => component-target[i]);
-  const depth = dot(relative, axes.front);
-  const denominator = 1 - depth / 5;
-  const perspective = 1 / Math.max(MIN_DEPTH, denominator);
-  const pixels = pixelsPerUnit(width, height, zoom) * perspective;
+export function projectDisplay(vector,axes,target,zoom,width,height,frame) {
+  const relative = vector.map((component,i)=>component-target[i]);
+  const scale = pixelsPerUnit(width,height,zoom,frame);
   return {
-    x:width/2 + dot(relative, axes.right)*pixels,
-    y:height/2 - dot(relative, axes.up)*pixels,
-    depth, perspective, visible:denominator >= MIN_DEPTH
+    x:(frame?.cx ?? width/2)+dot(relative,axes.right)*scale,
+    y:(frame?.cy ?? height/2)-dot(relative,axes.up)*scale,
+    depth:dot(relative,axes.front),perspective:1,visible:true
   };
 }
 
-export function panTarget(target, axes, dx, dy, scale) {
-  const next = target.map((component,i) => component + (-dx*axes.right[i]+dy*axes.up[i])/scale);
-  const length = Math.hypot(...next);
-  return length > 4 ? next.map(value => value * 4 / length) : next;
+export function skyProjection(direction,axes,zoom,width,height,frame) {
+  const forward = -dot(direction,axes.front);
+  const focal = Math.min(width,frame?.height ?? height)*.5*zoom;
+  const depth = Math.max(.025,forward);
+  return {
+    x:(frame?.cx ?? width/2)+dot(direction,axes.right)*focal/depth,
+    y:(frame?.cy ?? height/2)-dot(direction,axes.up)*focal/depth,
+    visible:forward>.025
+  };
+}
+
+export function panTarget(target,axes,dx,dy,scale) {
+  return target.map((component,i)=>component+(-dx*axes.right[i]+dy*axes.up[i])/scale);
+}
+
+export function scaleBar(unitsPerPixel,wanted=68) {
+  const units = wanted*unitsPerPixel;
+  const decade = 10**Math.floor(Math.log10(units));
+  const tick = [1,2,5].filter(value=>value*decade<=units).at(-1)??1;
+  const length = tick*decade;
+  return {length,pixels:length/unitsPerPixel};
 }
