@@ -1,3 +1,4 @@
+import {advanceTracers} from './tracers.mjs?v=environment1';
 import {DAY, MIN, MAX, elements, position} from './orbits.mjs';
 import {detectFlybys, evolveStar, schwarzschildRadius, startStellarClock, stellarMassChanged} from './phenomena.mjs?v=inspector1';
 
@@ -269,18 +270,25 @@ function traceDebris(state,active,step) {
 
 export function advance(state, days, stepLimit = 160) {
   let remaining = days;
+  state.lastSteps = 0;
   if (remaining > 1e-10) {
     evolveStar(state);
     resolveOverlaps(state,state.elapsed);
   }
   for (let i=0; i<stepLimit && remaining>1e-10; i++) {
     const active = state.bodies.filter(body => body.active);
+    state.lastSteps++;
+    const starts = state.tracers && new Map(active.map(body=>[body.id,[...body.p]]));
     const {vectors,step} = forces(active, state.blast && state.elapsed-state.blast.at<14 ? Math.min(.075,remaining) : remaining);
     for (const [j, body] of active.entries()) body.v = body.v.map((value,k) => value + vectors[j][k]*step*.5);
     drift(state, active, step);
     const survivors = active.filter(body => body.active);
     const after = forces(survivors, step).vectors;
     for (const [j, body] of survivors.entries()) body.v = body.v.map((value,k) => value + after[j][k]*step*.5);
+    if (starts) {
+      const primary = survivors.map(body=>({...body,start:starts.get(body.id),end:body.p}));
+      advanceTracers(state.tracers.active,primary,step,G,AU_KM,sweptContact);
+    }
     state.elapsed += step;
     traceDebris(state,survivors,step);
     evolveStar(state);
@@ -301,4 +309,24 @@ export function instantaneous(body, sun) {
     return (speed ** 2 / mu - 1 / distance) * value - dot(p, v) / mu * v[i];
   }));
   return {p, distance, speed, axis:Math.abs(inverseAxis) > 1e-12 ? 1/inverseAxis : null, eccentricity};
+}
+
+export function orbitEllipse(body,primary) {
+  const relative = instantaneous(body,primary);
+  const {axis,eccentricity,p,distance} = relative;
+  if (!(axis>0 && eccentricity<1 && distance>0)) return null;
+  const v = difference(body.v,primary.v);
+  const cross = (a,b) => [a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+  const h = cross(p,v);
+  const normalLength = magnitude(h);
+  if (!normalLength) return null;
+  const mu = G*(primary.mass+body.mass);
+  const ex = cross(v,h).map((x,i)=>x/mu-p[i]/distance);
+  const unit = eccentricity>1e-7 ? ex.map(x=>x/eccentricity) : p.map(x=>x/distance);
+  const side = cross(h.map(x=>x/normalLength),unit);
+  return {
+    center:primary.p.map((x,i)=>x-axis*ex[i]),
+    major:unit.map(x=>x*axis),
+    minor:side.map(x=>x*axis*Math.sqrt(1-eccentricity**2))
+  };
 }

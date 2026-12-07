@@ -7,8 +7,8 @@
   <meta name="description" content="太陽系を探索する、千葉工業大学 文化会 天文研究部の軌道シミュレーター。">
   <title>ATLAS | 3D太陽系シミュレーター</title>
   <link rel="icon" href="./favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="./style.css?v=inspector1">
-  <script type="module" src="./atlas.mjs?v=inspector1"></script>
+  <link rel="stylesheet" href="./style.css?v=environment1">
+  <script type="module" src="./atlas.mjs?v=environment1"></script>
 </head>
 <body>
 <div id="viewport">
@@ -19,6 +19,7 @@
   </header>
   <nav class="scene-modes" id="scene-modes" aria-label="表示空間">
     <button type="button" id="view-solar" aria-pressed="true">太陽系</button>
+    <button type="button" id="view-earth" aria-pressed="false">地球視点</button>
     <button type="button" id="view-stars" aria-pressed="false">恒星空間</button>
     <button type="button" id="view-sky" aria-pressed="false">星空・星座</button>
   </nav>
@@ -119,7 +120,7 @@
           </section>
           <section class="catalog-group" aria-labelledby="catalog-stars">
             <h3 id="catalog-stars">星空・星座</h3>
-            <p>星座線は「星空・星座」の画面で確認できます。</p>
+            <p>星座線は太陽系の背景、地球視点、星空・星座で表示できます。</p>
             <div class="catalog-fields">
               <label class="field">星座線<select id="sky-mode"><option value="all" selected>全天88星座</option><option value="zodiac">黄道十二星座</option><option value="off">星のみ</option></select></label>
               <label class="field">星座を探す<select id="constellation-select"><option value="">星座を選択</option></select></label>
@@ -154,13 +155,27 @@
           <ol id="impact-list" aria-label="現象の記録" hidden></ol>
           <p id="event-detail" class="physical-readout" hidden></p>
         </details>
+        <details class="model" id="processing">
+          <summary>計算モデルと処理</summary>
+          <p id="processing-mode"></p>
+          <p id="processing-data"></p>
+          <p id="processing-time"></p>
+          <ul>
+            <li><code>elements()</code> / <code>position()</code> — 標準軌道の要素と現在位置</li>
+            <li><code>advance()</code> / <code>sweptContact()</code> — 重力の時間発展と接触判定</li>
+            <li><code>advanceTracers()</code> — 小惑星帯と主要惑星の衛星の運動</li>
+            <li><code>orbitEllipse()</code> / <code>skyProjection()</code> — 瞬間軌道と星空の描画</li>
+          </ul>
+          <button type="button" id="measure-ping">通信の応答時間を測る</button>
+          <p id="processing-ping" role="status">同じ配信元へのHTTPS往復時間です。初回は接続の確立も含みます。</p>
+        </details>
         <details class="model" id="model">
-          <summary>計算モデルと精度</summary>
+          <summary>モデルなどの情報</summary>
           <p>NASA/JPLの近似軌道要素（Table 1）を日付に合わせて更新し、ケプラー方程式を解いて太陽中心・J2000黄道座標を求めています。対象期間は1800〜2050年。地球は地球と月の共通重心で表現しています。</p>
           <p>進行倍率×1は実時間1秒につきシミュレーション内の1日です。重力実験はJPL近似位置とそこから求めた速度で開始し、ニュートンの万有引力で発展させます。接触は3D距離と半径で判定し、接触角度・相対速度・重力結合エネルギーに応じて合体、破砕、かすめ衝突に分かれます。発光と衝撃波は模式表示で、破片は重力を受ける追跡点です。恒星の進化は質量と年齢による簡略モデルです。超新星の噴出物による力積とブラックホールの潮汐破壊は近似計算です。実験中の過去への移動は、標準の太陽系へ戻してから行えます。</p>
-          <p>星座の線はd3-celestial、各星の距離はYale Bright Star Catalogueの座標とHipparcos年周視差を照合した値です。星座に一つの距離はありません。「太陽からの星空」は見える方向だけを描きます。「恒星空間」では距離が得られた星を、太陽を原点として光年単位で配置します。固有運動と観測時の視差は反映していません。</p>
+          <p>星座の線はd3-celestial、各星の距離はYale Bright Star Catalogueの座標とHipparcos年周視差を照合した値です。星座に一つの距離はありません。「太陽からの星空」は見える方向だけを描きます。「恒星空間」では距離が得られた星を、太陽を原点として光年単位で配置します。地球視点は地球のモデル座標を原点とした空の方向を表示します。地上の地点・地平線・大気や光行差は含みません。恒星の固有運動と観測時の視差は反映していません。</p>
           <p>入力は日本時間の午前0時を基準とし、UTCからのユリウス日をTDBの近似として使用します。表示桁数は計算結果の精度を表しません。太陽系の地図は線形の距離比で描画します。画面上で半径が小さすぎる天体は目印の点で表します。拡大ビューは表面や輪を見るための表示です。衝突には実際の3D距離と半径を使います。</p>
-          <p>小天体は二体軌道の近似、衛星はJPL平均軌道要素による近似です。衛星と小天体は観測用で、重力実験の加害天体には含みません。帯の点は分布を示す模式表示です。</p>
+          <p>標準表示では、小天体に二体軌道、衛星に平均軌道要素を使います。重力実験では、小惑星帯の代表粒子と主要惑星の収録衛星が、太陽と惑星から重力を受け、接触すると取り除かれます。粒子や衛星からの反作用と相互衝突は省略しています。個別収録の小天体、カイパーベルト、冥王星の衛星には標準軌道を使います。</p>
           <p>表面重力は質量と平均半径による球対称近似です。公転半径は軌道長半径を表示し、重力実験ではその時点での軌道から求めます。自転周期は観測に基づく代表値で、衝突・恒星変化後の自転は未推定です。</p>
           <p>惑星表面は観察のための模式的な描画です。地表の地理、雲、模様、自転位相、環の向きは時刻に対応する観測データを使っていません。</p>
           <p><a href="https://ssd.jpl.nasa.gov/planets/approx_pos.html">NASA/JPL 惑星位置の近似式と公称誤差 ↗</a> · <a href="https://ssd.jpl.nasa.gov/planets/phys_par.html">惑星の質量と平均半径 ↗</a> · <a href="./LICENSE-d3-celestial.txt">星座データのライセンス ↗</a></p>
