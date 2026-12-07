@@ -66,7 +66,11 @@
 
 太陽系の天体・星座線には同じ透視投影を使用します。パンは両レイヤー共通の画面中心を動かします。近接拡大ではカメラも対象に近づくため、近距離での遠近差が表れます。衛星は主天体から画面上で識別できる距離に達すると描画され、天体選択から衛星系を直接開くこともできます。
 
-イトカワとリュウグウの近似軌道は [JPL SBDBのイトカワ](https://ssd-api.jpl.nasa.gov/sbdb.api?sstr=25143) と [リュウグウ](https://ssd-api.jpl.nasa.gov/sbdb.api?sstr=162173) の掲載値を使用します。探査機データは [JPL Horizons](https://ssd.jpl.nasa.gov/horizons/manual.html) の太陽中心・J2000黄道の座標です。[取得元と設定](https://github.com/giancarloerra/Astro.Observer-Orrery/blob/main/DATA-SOURCES.md#probesjson) に記載された座標から間引き、収録点間を線形補間しています。ボイジャー1・2号とニュー・ホライズンズの収録最終日は2050年1月1日で、将来の軌道は予測値です。フライバイ付近などで補間誤差が大きくなる場合があります。
+イトカワとリュウグウの近似軌道は [JPL SBDBのイトカワ](https://ssd-api.jpl.nasa.gov/sbdb.api?sstr=25143) と [リュウグウ](https://ssd-api.jpl.nasa.gov/sbdb.api?sstr=162173) の掲載値を使用します。
+
+探査機の軌道データは、[NASA/JPL Solar System Dynamics · Horizons](https://ssd.jpl.nasa.gov/horizons/) から2026年12月7日（UTC）に直接取得しました。JPLの[データ再利用条件](https://ssd.jpl.nasa.gov/faq.html)に従い出典と加工を記載します。太陽中心・J2000黄道座標（AU、時刻はTDB）を10日間隔で取得し、座標を小数点以下10桁に丸め、表示時に点の間を線形補間しています。収録最終日はボイジャー1号が2049年12月27日、2号が同31日、ニュー・ホライズンズが同30日です。将来の軌道は予測値で、フライバイ付近では補間誤差が大きくなる場合があります。
+
+取得設定は [取得スクリプト](scripts/fetch-horizons-probes.py) にあります。データを更新するときは `python3 scripts/fetch-horizons-probes.py` をリポジトリのルートで実行し、取得日と収録期間の記載を更新してください。
 
 
 ### 環境と現象

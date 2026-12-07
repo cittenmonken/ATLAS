@@ -1,7 +1,7 @@
 import {deepSkyCatalog} from './deep-sky.mjs?v=deep1';
 import {DEFAULT_OBSERVER,localObserver,observerAxes,sunAltitude,skyPeriod,horizonMask,galacticDirection,galaxyStars,galacticAngle,milkyWayGlow,SOLAR_RADIUS_KPC} from './observer.mjs?v=galaxy1';
 import {DEFAULT_ENVIRONMENT,PHYSICAL_CONSTANTS,equilibriumTemperature,modelIssue,validConstants,validEnvironment} from './environment.mjs?v=constants1';
-import {probes} from './probes.mjs?v=aligned1';
+import {probes} from './probes.mjs?v=horizons1';
 import {initializeTracers} from './tracers.mjs?v=environment1';
 import {DAY, JST, MIN, MAX, LONG_MAX, TAU, planets, elements, nominalErrors, orbitPoint, position} from './orbits.mjs?v=longrange1';
 
