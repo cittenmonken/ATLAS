@@ -1,6 +1,6 @@
 # ATLAS
 
-千葉工業大学天文研究部の3D太陽系シミュレーターです。太陽と8惑星に加え、準惑星、小惑星、太陽系外縁天体、惑星の主要衛星、全天88星座を表示します。
+千葉工業大学 文化会 天文研究部の3D太陽系シミュレーターです。太陽と8惑星に加え、準惑星、小惑星、太陽系外縁天体、惑星の主要衛星、全天88星座を表示します。
 
 ## 操作
 
@@ -25,6 +25,14 @@
 - 「衛星系を見る」で地球、火星、木星、土星、天王星、海王星、冥王星の主要衛星を表示します。平均軌道要素を用いた近似であり、衛星の高精度天体暦ではありません。木星、土星、天王星、海王星の環は帯ごとの半径、主なすき間、極の向きを反映します。細い環の描画幅と明るさは視認性のために調整しています。
 
 出典は [JPL SBDB](https://ssd.jpl.nasa.gov/tools/sbdb_lookup.html)、[JPL衛星平均軌道要素](https://ssd.jpl.nasa.gov/sats/elem/)、[NASA冥王星ファクトシート](https://nssdc.gsfc.nasa.gov/planetary/factsheet/plutofact.html)、[USGS環命名表](https://planetarynames.wr.usgs.gov/Page/Rings)、NASAの木星・天王星の環データ、[ExoAtlas](https://www.exoatlas.com/data/asteroids/)掲載のベスタ・パラス・エロス、[ESA NEOCC](https://conference.sdo.esoc.esa.int/proceedings/neosst2/paper/96/NEOSST2-paper96.pdf)掲載のベンヌです。恒星データの出典は [データライセンス](LICENSE-d3-celestial.txt) に記載しています。
+
+## 再生と天体情報
+
+画面右下の「再生」「停止」は同じボタンで切り替わります。進行倍率は×1〜×45です。太陽系の画面で天体を選択すると、右上に計算時刻、太陽からの距離、離心率、表面重力、公転周期、自転周期を表示します。設定の天体情報には軌道長半径も表示します。軌道半径と太陽からの瞬間距離は区別しています。
+
+表面重力は球対称の近似です。通常の自転周期には [JPL惑星物理量](https://ssd.jpl.nasa.gov/planets/phys_par.html) と [NASA太陽データ](https://science.nasa.gov/sun/facts/) に基づく代表値を使います。衝突や恒星変化後に自転が計算できない場合やデータ未収録の天体は「—」と表示します。衛星の表面重力は収録のある範囲で [JPL衛星物理量](https://ssd.jpl.nasa.gov/sats/phys_par/) を使います。
+
+重力実験では、天体名・事象・JST時刻を記録します。記録を押すと速度などの詳細を確認でき、衝突や恒星の変化をリプレイできます。赤色矮星の表示は質量を編集した場合の分類変更です。衝撃波・発光・星の変形を原理に沿って描く模式表現で、流体や光の厳密な計算は行いません。
 
 ## 計算
 

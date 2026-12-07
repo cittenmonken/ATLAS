@@ -234,13 +234,13 @@ export function createGlobes(canvas) {
       gl.uniform3fv(uniforms.Right, axes.right);
       gl.uniform3fv(uniforms.Up, axes.up);
       gl.uniform3fv(uniforms.Front, axes.front);
-      for (const {body, x, y, size, light, index} of marks) {
+      for (const {body,x,y,size,light,index,spinAngle} of marks) {
         gl.clear(gl.DEPTH_BUFFER_BIT);
         gl.uniform2f(uniforms.Center, 2 * x / width - 1, 1 - 2 * y / height);
         gl.uniform2f(uniforms.Scale, 2 * size / width, 2 * size / height);
         gl.uniform3fv(uniforms.Light, light);
         gl.uniform1i(uniforms.Body, index);
-        gl.uniform1f(uniforms.Spin, spin);
+        gl.uniform1f(uniforms.Spin,spinAngle ?? spin);
         const basis = rings[body.id]?.basis;
         gl.uniform3fv(uniforms.SurfaceX,basis?.x ?? [1,0,0]);
         gl.uniform3fv(uniforms.SurfaceY,basis?.y ?? [0,1,0]);

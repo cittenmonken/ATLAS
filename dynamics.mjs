@@ -1,5 +1,5 @@
 import {DAY, MIN, MAX, elements, position} from './orbits.mjs';
-import {detectFlybys, evolveStar, schwarzschildRadius, startStellarClock, stellarMassChanged} from './phenomena.mjs?v=auto1';
+import {detectFlybys, evolveStar, schwarzschildRadius, startStellarClock, stellarMassChanged} from './phenomena.mjs?v=inspector1';
 
 export {schwarzschildRadius};
 
@@ -98,7 +98,7 @@ function interact(state,a,b,at,normal,forceContact=false) {
   const speedKm = speed*AU_KM/86400;
   const impact = {at,place,speedKm,angle,energy:specific*(AU_KM*1000/86400)**2,
     normal,incident: speed ? relative.map(value=>value/speed) : normal.map(value=>-value),
-    participants:[a,b].map(body=>({id:body.id,p:[...body.p],radius:body.radius}))};
+    participants:[a,b].map(body=>({id:body.id,p:[...body.p],radius:body.radius,kind:body.kind}))};
 
   if (!central && !blackHole && !forceContact && closing > 0 && angle > 55 && speed > 1.12*escape) {
     const impulse = 1.28*closing*reduced;
@@ -121,6 +121,7 @@ function interact(state,a,b,at,normal,forceContact=false) {
   survivor.p = center;
   survivor.v = velocity;
   survivor.mass = totalMass*(1-ejected);
+  survivor.rotationUnknown = true;
   if (blackHole) survivor.radius = schwarzschildRadius(survivor.mass);
   else if (central) survivor.radius *= Math.cbrt(survivor.mass/oldMass);
   else survivor.radius = radius*Math.cbrt(1-ejected);

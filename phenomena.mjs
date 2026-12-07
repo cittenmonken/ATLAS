@@ -71,7 +71,7 @@ export function setLateStellarAge(state) {
 }
 
 function stellarEvent(state,sun,type,metadata={}) {
-  state.events.push({type,at:state.elapsed,place:[...sun.p],...metadata});
+  state.events.push({type,at:state.elapsed,subject:sun.id,place:[...sun.p],kind:sun.kind,radiusAfter:sun.radius,massAfter:sun.mass,...metadata});
 }
 
 function propagateBlast(state) {
@@ -96,13 +96,14 @@ export function evolveStar(state) {
   const clock = state.stellar;
   const sun = state.bodies.find(body => body.id === 'sun' && body.active);
   if (!clock || !sun || remnantKinds.has(sun.kind)) return;
+  const before = {kindBefore:sun.kind,radiusBefore:sun.radius,massBefore:sun.mass};
   const m = clock.initialMass/SOLAR_MASS;
   const horizon = schwarzschildRadius(sun.mass);
   if (sun.radius <= horizon) {
     sun.kind = 'black-hole';
     sun.radius = horizon;
     clock.finished = true;
-    stellarEvent(state,sun,'collapse',{kind:sun.kind});
+    stellarEvent(state,sun,'collapse',before);
     return;
   }
 
@@ -117,10 +118,10 @@ export function evolveStar(state) {
     const outerRadius = (m >= 8 ? Math.min(850,115+18*m) : Math.min(250,145*m**.52))*SOLAR_RADIUS;
     sun.radius = Math.max(sun.radius,outerRadius*progress**2);
   }
-  if (sun.kind !== next && (late || next === 'red-dwarf' || next === 'expanded-star')) {
-    stellarEvent(state,sun,'stellar-stage',{kind:next});
-  }
   sun.kind = next;
+  if (before.kindBefore !== next && (late || next === 'red-dwarf' || next === 'expanded-star')) {
+    stellarEvent(state,sun,'stellar-stage',before);
+  }
   if (left !== 0) return;
 
   clock.finished = true;
@@ -129,12 +130,12 @@ export function evolveStar(state) {
     sun.mass = Math.min(finalMass,m*.93)*Math.min(1,sun.mass/clock.initialMass);
     sun.radius = 8500*(sun.mass/(.6*SOLAR_MASS))**(-1/3);
     sun.kind = 'white-dwarf';
-    stellarEvent(state,sun,'envelope');
+    stellarEvent(state,sun,'envelope',before);
   } else if (m >= 25) {
     sun.mass *= .86;
     sun.kind = 'black-hole';
     sun.radius = schwarzschildRadius(sun.mass);
-    stellarEvent(state,sun,'collapse',{kind:sun.kind});
+    stellarEvent(state,sun,'collapse',before);
   } else {
     const remnantMass = clamp(1.35+.026*(m-8),1.35,1.85)*SOLAR_MASS;
     const ejecta = sun.mass-remnantMass;
@@ -142,7 +143,7 @@ export function evolveStar(state) {
     sun.radius = 12;
     sun.kind = 'neutron-star';
     state.blast = {at:state.elapsed,origin:[...sun.p],ejecta,speed:7000*DAY_SECONDS/AU_KM,hit:new Set()};
-    stellarEvent(state,sun,'supernova',{ejecta});
+    stellarEvent(state,sun,'supernova',{...before,ejecta});
   }
 }
 

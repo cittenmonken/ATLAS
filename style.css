@@ -288,3 +288,36 @@ button:disabled, input:disabled { opacity: .62; cursor: default; }
 .quick-zoom select { width: 85px; padding-inline: 6px; font-size: 16px; }
 .quick-zoom button { padding-inline: 7px; font-size: 12px; white-space: nowrap; }
 .sky[data-quick] .scene-caption { max-width: calc(100% - 158px); }
+
+.quick-zoom { flex-direction: column; align-items: stretch; gap: 5px; }
+.quick-zoom-row { display: flex; align-items: center; gap: 4px; }
+.quick-zoom-row select { width: 105px; }
+#quick-play { width: 100%; background: #163a51; border-color: #548da9; font-weight: 700; }
+#quick-play[aria-pressed="true"] { background: #234757; }
+.sky[data-quick] .scene-caption { max-width: calc(100% - 178px); }
+.body-hud {
+  position: absolute;
+  top: calc(var(--top-controls-height, 115px) + 5px);
+  right: max(12px,env(safe-area-inset-right));
+  width: min(218px,54vw);
+  padding: 5px 8px 7px;
+  border: 1px solid #406077aa;
+  border-radius: 10px;
+  background: #081423ed;
+  font-size: 11px;
+  pointer-events: none;
+}
+.hud-heading { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+.hud-heading strong { color: #d6ecff; }
+#hide-hud { min-height: 34px; min-width: 36px; padding: 0 6px; pointer-events: auto; font-size: 16px; background: transparent; }
+.body-hud dl div { display: flex; justify-content: space-between; align-items: baseline; column-gap: 4px; padding: 2px 0; border-color: #2b44605c; }
+.body-hud dl div:first-child { flex-wrap: wrap; }
+.body-hud dl div:last-child { border: 0; }
+.body-hud dt, .body-hud dd { font-size: 10px; margin: 0; }
+.body-hud dd { text-align: right; color: #d1e8fc; font-variant-numeric: tabular-nums; }
+.catalog-group + .catalog-group { border-top: 1px solid var(--stroke); margin-top: 12px; padding-top: 8px; }
+.catalog-group h3 { margin: 4px 0; font-size: 14px; color: var(--text); }
+.catalog-group > p { margin-top: 5px; }
+#impact-list li button { width: 100%; padding: 5px 7px; min-height: 36px; text-align: left; font-size: 12px; white-space: normal; }
+#impact-list time { color: var(--muted); display: block; font-size: 10px; }
+#impact-note { text-shadow: 0 1px 7px black; font-weight: 650; }

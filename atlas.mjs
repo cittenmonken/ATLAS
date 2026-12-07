@@ -3,13 +3,15 @@ import {DAY, JST, MIN, MAX, TAU, planets, elements, orbitPoint, position} from '
 import {AU_PER_LIGHT_YEAR,camera,DEFAULT_ELEVATION,DEFAULT_YAW,MAX_SOLAR_ZOOM,MAX_ZOOM,SOLAR_UNIT_AU,STELLAR_UNIT_LY,TOP_ELEVATION,
   clipSegment,dot,fitRadiusZoom,panTarget,pixelsPerUnit,projectDisplay,scaleBar,sceneFrame,skyProjection,solarPoint,stellarPoint} from './space.mjs?v=zoom1';
 import {nearbyStars} from './nearby-stars.mjs?v=realspace1';
-import {createGlobes} from './globes.mjs?v=catalog1';
+import {createGlobes} from './globes.mjs?v=inspector1';
 import {constellations,eclipticDirection,LIGHT_YEARS_PER_PC,stars as catalogStars,stellarPosition} from './zodiac.mjs?v=catalog1';
 import {belts,beltPoint,forHost,moonPoint,rings,smallBodies,smallOrbit} from './catalog.mjs?v=catalog1';
-import {advance, applyProperties, AU_KM, instantaneous,LIMITS,physical,startExperiment} from './dynamics.mjs?v=catalog1';
+import {advance, applyProperties, AU_KM, instantaneous,LIMITS,physical,startExperiment} from './dynamics.mjs?v=inspector1';
 
-import {setLateStellarAge,stellarNames,stellarTimeLeft} from './phenomena.mjs?v=auto1';
-import {drawBlackHole,drawBlastFront,drawDebris,drawTransient} from './effects.mjs?v=catalog1';
+import {setLateStellarAge,stellarNames,stellarTimeLeft} from './phenomena.mjs?v=inspector1';
+import {drawBlackHole,drawBlastFront,drawDebris,drawTransient} from './effects.mjs?v=inspector1';
+
+import {moonSpinDays,moonSurfaceGravity,observationalPhysical,orbitalPeriod,renderSpin,spinDays,surfaceGravity} from './metrics.mjs?v=inspector1';
 
 const get = id => document.getElementById(id);
 const sky = get('sky');
@@ -27,6 +29,7 @@ const stellarRenderId = {'red-giant':10,'red-supergiant':10,'expanded-star':10,'
 const controls = new Map();
 const visible = [];
 let selected = planets[2];
+let showBodyHud = false;
 let skyMode = 'all';
 let viewMode = 'solar';
 const savedScenes = new Map();
@@ -38,7 +41,7 @@ let skySelection;
 let starSelection;
 let moonSystem;
 let moonSelection;
-let lastImpact;
+let replayEvent;
 let target = [0,0,0];
 let tracking;
 let experiment;
@@ -59,7 +62,6 @@ let width, height;
 let cachedTime;
 let pathDate;
 let orbits;
-const zoomFormat = new Intl.NumberFormat('ja-JP', {maximumFractionDigits:2});
 const physicalFormat = new Intl.NumberFormat('ja-JP', {maximumSignificantDigits:7});
 const directions = catalogStars.map(eclipticDirection);
 const skyFigures = constellations.map(figure=>{
@@ -87,10 +89,28 @@ function fillOptions(select,options,placeholder) {
 }
 
 fillOptions(get('constellation-select'),skyFigures.slice().sort((a,b)=>a.name.localeCompare(b.name,'ja')).map(group=>[group.id,group.name]),'星座を選択');
-fillOptions(get('quick-body'),bodies.map(body=>[body.id,body.name]),'天体');
-get('quick-body').value = selected.id;
 const groupNames = {dwarf:'準惑星',outer:'外縁天体',asteroid:'小惑星'};
 fillOptions(get('small-select'),smallBodies.slice().sort((a,b)=>a.group.localeCompare(b.group)).map(body=>[body.id,groupNames[body.group]+' · '+body.name]),'天体を選択');
+
+const quickBody = get('quick-body');
+const quickOptions = new Map();
+for (const [label,options] of [
+  ['太陽・惑星',bodies],['準惑星',smallBodies.filter(body=>body.group==='dwarf')],
+  ['小惑星',smallBodies.filter(body=>body.group==='asteroid')],
+  ['太陽系外縁天体',smallBodies.filter(body=>body.group==='outer')]
+]) {
+  const group = document.createElement('optgroup');
+  group.label = label;
+  for (const body of options) {
+    const option = document.createElement('option');
+    option.value = body.id;
+    option.textContent = body.name;
+    group.append(option);
+    quickOptions.set(body.id,option);
+  }
+  quickBody.append(group);
+}
+quickBody.value = selected.id;
 
 for (const body of bodies) {
   const button = document.createElement('button');
@@ -119,10 +139,11 @@ function setStatus(message = '') {
   get('status').hidden = !message;
 }
 
-function selectBody(body) {
+function selectBody(body,explicit=true) {
   if (moonSystem && moonSystem !== body) closeMoonSystem();
   selected = body;
-  if (bodies.includes(body)) get('quick-body').value = body.id;
+  if (explicit) showBodyHud = true;
+  if (quickOptions.has(body.id)) quickBody.value = body.id;
   if (body.group) get('small-select').value = body.id;
   else get('small-select').value = '';
   syncMoons();
@@ -165,50 +186,67 @@ function drawPath(points,axes,color,lineWidth) {
 
 function drawSky(axes) {
   const all = skyMode === 'all';
+  const showLines = skyMode !== 'off';
   const labels = [];
-  context.font = '500 11px system-ui';
+  context.font = '600 12px system-ui';
   const projected = directions.map(direction=>skyProjection(direction,axes,zoom,width,height,viewFrame));
+  const rendered = new Set();
   skyHits = [];
+
   for (const figure of skyFigures) {
     const {name,lines,points,center,id} = figure;
-    if (!all && !figure.zodiac) continue;
+    if (showLines && !all && !figure.zodiac) continue;
     const active = id === skySelection;
-    for (const line of lines) {
+    if (showLines) for (const line of lines) {
       context.beginPath();
-      let previous = false;
-      for (const star of line) {
-        const {x,y,visible} = projected[star];
-        if (visible) {
-          if (previous) context.lineTo(x,y);
-          else context.moveTo(x,y);
+      for (let index=1;index<line.length;index++) {
+        const first = directions[line[index-1]],second = directions[line[index]];
+        const a = -dot(first,axes.front), b = -dot(second,axes.front);
+        const edge = .026;
+        if (a<=edge && b<=edge) continue;
+        let before = projected[line[index-1]],after = projected[line[index]];
+        if (a<=edge || b<=edge) {
+          const ratio = (edge-a)/(b-a);
+          const point = first.map((value,i)=>value+(second[i]-value)*ratio);
+          const mark = skyProjection(point,axes,zoom,width,height,viewFrame);
+          if (a<=edge) before = mark;
+          else after = mark;
         }
-        previous = visible;
+        const clipped = clipSegment(before,after,width,height);
+        if (!clipped) continue;
+        context.moveTo(clipped[0],clipped[1]);
+        context.lineTo(clipped[2],clipped[3]);
       }
-      context.strokeStyle = active ? '#87c9f5b0' : all ? '#8c9ac04f' : '#9fadd96b';
-      context.lineWidth = active ? 1.6 : .8;
+      context.strokeStyle = active ? '#9cdefa' : '#9eb2e4a6';
+      context.lineWidth = active ? 1.9 : 1.12;
       context.stroke();
     }
     for (const star of points) {
+      if (rendered.has(star)) continue;
+      rendered.add(star);
       const {x,y,visible} = projected[star];
       if (!visible || x<0 || x>width || y<viewFrame.top || y>viewFrame.bottom) continue;
       skyHits.push({x,y,star});
       const magnitude = catalogStars[star][5] ?? 4;
-      const size = star === starSelection ? 3.6 : Math.max(.7,1.8-magnitude*.23);
-      context.fillStyle = star === starSelection ? '#77d0ff' : all ? '#d9e6ff9c' : '#e3e9ffd0';
-      context.fillRect(x-size/2,y-size/2,size,size);
+      const size = star === starSelection ? 4 : Math.max(1,2.8-magnitude*.34);
+      context.fillStyle = star === starSelection ? '#77d0ff' : '#eaf2fff0';
+      context.beginPath();
+      context.arc(x,y,size*.57,0,TAU);
+      context.fill();
     }
+    if (!showLines) continue;
     const {x,y,visible} = skyProjection(center,axes,zoom,width,height,viewFrame);
     const labelWidth = context.measureText(name).width;
     const left = x-labelWidth/2;
     if (!visible || left<4 || left+labelWidth>width-4 || y<viewFrame.top || y>viewFrame.bottom) continue;
-    const offset = [13,-10,27,-24].find(dy=>labels.every(label=>
-      Math.abs(x-label.x)>(labelWidth+label.width)/2+4 || Math.abs(y+dy-label.y)>13));
+    const offset = [14,-11,28,-25].find(dy=>labels.every(label=>
+      Math.abs(x-label.x)>(labelWidth+label.width)/2+4 || Math.abs(y+dy-label.y)>14));
     if (offset === undefined) continue;
     labels.push({x,y:y+offset,width:labelWidth});
-    context.lineWidth = 3;
+    context.lineWidth = 4;
     context.strokeStyle = '#000';
     context.strokeText(name,left,y+offset);
-    context.fillStyle = active ? '#91d8ff' : all ? '#9da9c4' : '#b9c6eb';
+    context.fillStyle = active ? '#9cdefa' : '#d6e0f7';
     context.fillText(name,left,y+offset);
   }
 }
@@ -246,8 +284,14 @@ function setScene(next) {
   tracking = undefined;
   const saved = savedScenes.get(next);
   ({target,zoom,yaw,elevation} = saved ?? {
-    target:[0,0,0],zoom:1,yaw:DEFAULT_YAW,elevation:next === 'sky' ? .22 : DEFAULT_ELEVATION
+    target:[0,0,0],zoom:1,yaw:DEFAULT_YAW,elevation:DEFAULT_ELEVATION
   });
+  if (next === 'sky' && !saved) {
+    const direction = skyFigures.find(figure=>figure.id==='Ori').center;
+    elevation = Math.asin(Math.max(-.998,Math.min(1,-direction[2])));
+    yaw = Math.atan2(-direction[0],direction[1]);
+    zoom = .88;
+  }
   const note = get('star-scene-note');
   if (next === 'stars') {
     if (stellarHighlight) {
@@ -368,6 +412,7 @@ function openMoonSystem() {
 
 function closeMoonSystem() {
   moonSystem = undefined;
+  syncMoons();
   ({target,zoom} = savedView);
 }
 
@@ -375,7 +420,7 @@ function drawMoonSystem(axes) {
   const host = moonSystem;
   const existing = forHost(host.id);
   const hostState = getState(host);
-  const radius = hostState?.radius ?? physical[host.id]?.radius ?? 1188.3;
+  const radius = hostState?.radius ?? observationalPhysical(host.id)?.radius ?? 1188.3;
   const massRatio = hostState && physical[host.id] ? hostState.mass/physical[host.id].mass : 1;
   const outer = Math.max(...existing.map(moon=>moon.a*(1+moon.e)));
   const scaleKm = moonSelection ? Math.max(moonSelection.a*(1+moonSelection.e),radius*2.7) : outer;
@@ -417,7 +462,8 @@ function drawMoonSystem(axes) {
   const length = Math.hypot(...direction);
   const bodyMark = {
     body:host,...center,size:Math.max(2,worldPixels()*radius/scaleKm*center.perspective),
-    light:length?direction.map(value=>value/length):[0,0,1],index:bodyRenderIndex(host),axes
+    light:length?direction.map(value=>value/length):[0,0,1],index:bodyRenderIndex(host),axes,
+    spinAngle:renderSpin(time,spinDays(host,hostState))
   };
   if (globes) globes.draw([bodyMark],axes,width,height,((time/DAY)%17)/17*TAU);
   else flatSphere(bodyMark);
@@ -491,7 +537,7 @@ function drawLabel({body, x, y, size, name}) {
 function bodyVector(body) {
   const custom = getState(body);
   if (custom?.active === false) return undefined;
-  return custom?.p ?? (body === sun ? [0,0,0] : orbits?.get(body.id)?.position);
+  return custom?.p ?? (body === sun ? [0,0,0] : body.group ? position(smallOrbit(body,time)) : orbits?.get(body.id)?.position);
 }
 
 function followTarget() {
@@ -510,7 +556,9 @@ function draw() {
   if (!width || !height || !orbits) return;
   followTarget();
   const axes = camera(yaw,elevation);
-  viewFrame = sceneFrame(width,height,get('top-controls').offsetHeight+8,get('sheet-header').offsetHeight+68);
+  const headerHeight = get('top-controls').offsetHeight;
+  get('body-hud').style.setProperty('--top-controls-height',headerHeight+'px');
+  viewFrame = sceneFrame(width,height,headerHeight+8,get('sheet-header').offsetHeight+68);
   syncDistanceRuler();
   context.clearRect(0,0,width,height);
   effects.clearRect(0,0,width,height);
@@ -518,7 +566,7 @@ function draw() {
   if (viewMode !== 'solar') {
     if (globes) globes.draw([],axes,width,height,0);
     if (viewMode === 'stars') drawStellarMap(axes);
-    else if (skyMode !== 'off') drawSky(axes);
+    else drawSky(axes);
     return;
   }
   if (moonSystem) {
@@ -527,9 +575,9 @@ function draw() {
   }
   if (!focus) {
     if (!experiment && get('belts-visible').checked) drawBelts(axes);
-    const tracked = !experiment && get('small-visible').checked ? [...planets,...smallBodies] : planets;
+    const tracked = get('small-visible').checked ? [...planets,...smallBodies] : planets;
     for (const body of tracked) {
-      const path = experiment ? trails.get(body.id) : orbits.get(body.id).path;
+      const path = experiment && !body.group ? trails.get(body.id) : orbits.get(body.id)?.path;
       if (path?.length > 1) drawPath(path, axes, body === selected ? '#8ecdeabc' : body.group ? '#a193b540' : '#8096b475', body === selected ? 1.4 : .9);
     }
     if (experiment && trails.get('sun')?.length > 1) drawPath(trails.get('sun'), axes, '#e6ac635e', 1);
@@ -537,18 +585,19 @@ function draw() {
   }
 
   const sunPosition = getState(sun)?.p ?? [0,0,0];
-  const shown = focus ? [selected] : !experiment && get('small-visible').checked ? [...bodies,...smallBodies] : bodies;
+  const shown = focus ? [selected] : get('small-visible').checked ? [...bodies,...smallBodies] : bodies;
   const marks = shown.flatMap(body => {
     const custom = getState(body);
     if (custom?.active === false) return [];
-    const vector = custom?.p ?? (body === sun ? sunPosition : orbits.get(body.id)?.position ?? position(smallOrbit(body,time)));
+    const vector = bodyVector(body);
+    if (!vector) return [];
     const sunlight = vector.map((component,i) => sunPosition[i]-component);
     const distance = Math.hypot(...sunlight);
     const pos = focus
       ? projectDisplay([0,0,0],axes,target,zoom,width,height,viewFrame)
       : project(vector, axes);
     if (!pos.visible) return [];
-    const radiusKm = custom?.radius ?? physical[body.id]?.radius;
+    const radiusKm = custom?.radius ?? observationalPhysical(body.id)?.radius;
     const physicalPixels = radiusKm ? worldPixels()*radiusKm/(AU_KM*SOLAR_UNIT_AU) : 0;
     const fraction = rings[body.id] ? (body.id === 'saturn' ? .18 : .125) : .293;
     const marker = !focus && physicalPixels<2.2;
@@ -557,7 +606,7 @@ function draw() {
     const clip = size * (rings[body.id] ? 4.3 : 1);
     if (pos.x+clip < 0 || pos.x-clip > width || pos.y+clip < 0 || pos.y-clip > height) return [];
     return [{
-      body,...pos,size,marker,kind:custom?.kind,name:bodyName(body.id),index:stellarRenderId[custom?.kind] ?? bodyRenderIndex(body),axes,
+      body,...pos,size,marker,kind:custom?.kind,name:bodyName(body.id),index:stellarRenderId[custom?.kind] ?? bodyRenderIndex(body),axes,spinAngle:renderSpin(time,spinDays(body,custom)),
       light:distance ? sunlight.map(value => value/distance) : [0,0,1]
     }];
   }).sort((a,b) => a.depth-b.depth);
@@ -575,9 +624,12 @@ function draw() {
     visible.push(mark);
     if (!marker || body === sun || body === selected) drawLabel(mark);
   }
-  if (!focus) {
-    const projection = point => project(point,axes);
-    drawDebris(effects,experiment?.debris,projection);
+  {
+    const center = focus ? bodyVector(selected) : null;
+    const projection = point => center
+      ? projectDisplay(solarPoint(point.map((value,i)=>value-center[i])),axes,target,zoom,width,height,viewFrame)
+      : project(point,axes);
+    if (!focus) drawDebris(effects,experiment?.debris,projection);
     drawTransient(effects,flashes,projection,compactMotion,performance.now());
   }
   if (globes) {
@@ -619,38 +671,112 @@ globeCanvas.addEventListener('webglcontextlost', event => {
 });
 globeCanvas.addEventListener('webglcontextrestored', initGlobes);
 
+function formatPeriod(days) {
+  if (days == null || !Number.isFinite(days)) return '—';
+  const absolute = Math.abs(days);
+  const value = absolute < 1 ? (absolute*24).toPrecision(4)+' 時間'
+    : absolute > 730 ? (absolute/365.25).toPrecision(4)+' 年' : absolute.toPrecision(4)+' 日';
+  return value+(days<0 ? '（逆行）' : '');
+}
+
+function fieldValue(id,value) {
+  const field = get(id);
+  if (field.textContent !== value) field.textContent = value;
+}
+
+function moonMetrics(host,moon) {
+  const center = bodyVector(host) ?? [0,0,0];
+  const sunPosition = bodyVector(sun) ?? [0,0,0];
+  const hostState = getState(host);
+  const ratio = hostState && physical[host.id] ? hostState.mass/physical[host.id].mass : 1;
+  const vector = moonPoint(moon,time,null,ratio);
+  const coords = center.map((value,i)=>value-sunPosition[i]+vector[i]/AU_KM);
+  const distance = Math.hypot(...coords);
+  const gravity = moonSurfaceGravity(moon);
+  const spin = moonSpinDays(moon);
+  const period = moon.p/Math.sqrt(ratio);
+  return {
+    fields:{radius:distance.toFixed(5)+' au',axis:moon.a.toLocaleString('ja-JP')+' km',
+      eccentricity:moon.e.toFixed(5),gravity:gravity==null?'—':gravity.toPrecision(4)+' m/s²',
+      'orbit-period':formatPeriod(period),'spin-period':formatPeriod(spin),
+      coords:coords.map(value=>value.toFixed(5)).join(' / ')},
+    currentDistance:Math.hypot(...vector),period
+  };
+}
+
 function details(reference) {
+  if (moonSystem && moonSelection) {
+    const primary = bodyName(moonSystem.id);
+    const moon = moonSelection;
+    const {fields,currentDistance,period} = moonMetrics(moonSystem,moon);
+    fieldValue('body-name',moon.name);
+    fieldValue('body-en',moon.en+' · '+primary);
+    get('planet-icon').style.setProperty('--body','#c4c8d0');
+    for (const [id,value] of Object.entries(fields)) fieldValue(id,value);
+    fieldValue('estimate',primary+'の衛星 · JPL平均軌道要素');
+    fieldValue('physical-readout',primary+'から約 '+Math.round(currentDistance).toLocaleString('ja-JP')+' km');
+    fieldValue('moon-readout',moon.name+' · '+primary+'から約 '+Math.round(currentDistance).toLocaleString('ja-JP')
+      +' km · 公転周期 '+formatPeriod(period));
+    updateHud(fields,moon.name+' · '+primary);
+    return;
+  }
   const custom = getState(selected);
   const active = custom?.active !== false;
-  const current = custom && active ? instantaneous(custom, getState(sun)) : null;
-  const coords = current?.p ?? reference?.position ?? [0,0,0];
-  const props = custom ?? physical[selected.id];
-  const orbital = reference?.elements;
-  get('body-name').textContent = bodyName(selected.id);
-  get('body-en').textContent = custom?.kind ? '恒星シナリオ' : selected.en;
-  get('planet-icon').style.setProperty('--body', selected.color);
-  get('radius').textContent = active ? Math.hypot(...coords).toFixed(4) + ' au' : '—';
-  const axis = current ? current.axis : orbital?.a;
-  const ecc = current ? current.eccentricity : orbital?.e;
-  get('axis').textContent = active && axis != null ? axis.toFixed(4) + ' au' : '—';
-  get('eccentricity').textContent = active && ecc != null ? ecc.toFixed(5) : '—';
-  get('coords').textContent = active ? coords.map(value => value.toFixed(4)).join(' / ') : '—';
-  get('physical-readout').textContent = active
-    && props ? '質量 '+physicalFormat.format(props.mass)+' ×10²⁴ kg · 半径 '+physicalFormat.format(props.radius)+' km'
-    : '';
+  const current = custom && active ? instantaneous(custom,getState(sun)) : null;
+  const observingOrbit = selected.group && experiment ? smallOrbit(selected,time) : reference?.elements;
+  const coords = current?.p ?? (selected.group && experiment ? position(observingOrbit) : reference?.position) ?? [0,0,0];
+  const props = custom ?? observationalPhysical(selected.id);
+  const base = observingOrbit;
+  const axis = current ? current.axis : base?.a;
+  const ecc = current ? current.eccentricity : base?.e;
+  const sec = spinDays(selected,custom);
+  const period = selected === sun ? null : selected.group ? 360/selected.orbit[6] : orbitalPeriod(axis,
+    (getState(sun)?.mass ?? physical.sun.mass)+(props?.mass ?? 0));
+  const distance = Math.hypot(...coords);
+  const gravity = surfaceGravity(props);
+  const text = {
+    radius:active?distance.toFixed(5)+' au':'—',
+    axis:active&&axis!=null?axis.toFixed(5)+' au':'—',
+    eccentricity:active&&ecc!=null?ecc.toFixed(5):'—',
+    gravity:active&&gravity!=null?gravity.toPrecision(4)+' m/s²':'—',
+    'orbit-period':active?formatPeriod(period):'—',
+    'spin-period':active?formatPeriod(sec):'—',
+    coords:active?coords.map(value=>value.toFixed(4)).join(' / '):'—'
+  };
+  fieldValue('body-name',bodyName(selected.id));
+  fieldValue('body-en',custom?.kind?'恒星モデル':selected.en);
+  get('planet-icon').style.setProperty('--body',selected.color);
+  for (const [id,value] of Object.entries(text)) fieldValue(id,value);
+  fieldValue('physical-readout',active&&props
+    ? '質量 '+physicalFormat.format(props.mass)+' ×10²⁴ kg · 半径 '+physicalFormat.format(props.radius)+' km':'');
   if (!active) {
-    get('estimate').textContent = custom.outcome === 'fragmentation'
-      ? bodyName(custom.mergedInto)+'との衝突で破砕されました。'
-      : bodyName(custom.mergedInto)+'との衝突で吸収されました。';
+    fieldValue('estimate',custom.outcome === 'fragmentation'
+      ? bodyName(custom.mergedInto)+'との衝突で破砕・消滅しました。'
+      : bodyName(custom.mergedInto)+'との衝突で吸収されました。');
   } else if (current) {
-    get('estimate').textContent = selected === sun ? '重力実験 · '+bodyName('sun') :
-      '重力実験 · 瞬間軌道 · 相対速度 '+(current.speed*AU_KM/86400).toFixed(2)+' km/s';
+    fieldValue('estimate',selected === sun?'重力実験 · '+bodyName('sun')
+      :'重力実験 · 瞬間軌道 · 相対速度 '+(current.speed*AU_KM/86400).toFixed(2)+' km/s');
   } else {
-    get('estimate').textContent = selected.group ? groupNames[selected.group]+' · 二体近似の観測値' : orbital
-      ? 'JPL公称誤差　黄経 '+selected.nominal[0]+'″ / 黄緯 '+selected.nominal[1]
-        +'″ / 距離 '+(selected.nominal[2]*1000).toLocaleString('ja-JP')+' km'
-      : '座標の原点';
+    fieldValue('estimate',selected.group?groupNames[selected.group]+' · 二体近似の観測値':base
+      ? 'JPL公称誤差　黄経 '+selected.nominal[0]+'″ / 黄緯 '+selected.nominal[1]+'″ / 距離 '
+        +(selected.nominal[2]*1000).toLocaleString('ja-JP')+' km'
+      : '座標の原点');
   }
+  updateHud(text);
+}
+
+function updateHud(values,name=bodyName(selected.id)) {
+  const hud = get('body-hud');
+  hud.hidden = !showBodyHud || viewMode!=='solar';
+  if (hud.hidden) return;
+  if (getState(selected)?.active === false) name += '（消滅）';
+  fieldValue('hud-name',name);
+  fieldValue('hud-time',new Date(time+JST).toISOString().slice(0,19).replace('T',' ')+' JST');
+  fieldValue('hud-distance',values.radius);
+  fieldValue('hud-eccentricity',values.eccentricity);
+  fieldValue('hud-gravity',values.gravity);
+  fieldValue('hud-period',values['orbit-period']);
+  fieldValue('hud-spin',values['spin-period']);
 }
 
 function bodyName(id) {
@@ -673,8 +799,9 @@ function update() {
   get('exit-focus').hidden = !focus && !moonSystem;
   for (const name of ['solar','stars','sky']) get('view-'+name).setAttribute('aria-pressed',String(name===viewMode));
   get('center-body').disabled = viewMode !== 'solar' || getState(selected)?.active === false;
-  const quick = viewMode === 'solar' && !focus && !moonSystem;
+  const quick = viewMode === 'solar';
   get('quick-zoom').hidden = !quick;
+  get('quick-zoom-row').hidden = focus || Boolean(moonSystem);
   sky.toggleAttribute('data-quick',quick);
   get('scale-note').textContent = viewMode === 'stars' ? '恒星空間 · J2000 · 光年'
     : viewMode === 'sky' ? '太陽から見た方向 · J2000'
@@ -682,7 +809,6 @@ function update() {
     : focus ? bodyName(selected.id)+' · 拡大表示'
     : tracking ? bodyName(tracking.body.id)+'を追尾中'
     : experiment ? '重力実験 · 距離比を維持' : '太陽系 · 距離比を維持';
-  updateZoom();
   updateStellarReadout();
   if (time !== cachedTime && !experiment) {
     cachedTime = time;
@@ -723,10 +849,6 @@ function syncDistanceRuler() {
   get('distance-number').textContent = String(Number(length.toPrecision(7)))+(viewMode === 'stars'?' 光年':' au');
 }
 
-function updateZoom() {
-  get('reset-zoom').textContent = zoomFormat.format(zoom)+'×';
-}
-
 function pan(dx,dy) {
   if (viewMode === 'sky') {
     yaw = (yaw-dx*.006)%TAU;
@@ -744,7 +866,6 @@ function zoomAt(value,x=viewFrame?.cx ?? width/2,y=viewFrame?.cy ?? height/2) {
   if (zoom !== previous && viewMode !== 'sky') {
     pan((x-(viewFrame?.cx ?? width/2))*(1-zoom/previous),(y-(viewFrame?.cy ?? height/2))*(1-zoom/previous));
   }
-  updateZoom();
 }
 
 function changeZoom(value, x, y) {
@@ -807,46 +928,85 @@ function samplePaths(force = false) {
   nextSample = experiment.elapsed + .42;
 }
 
-function eventMessage(event) {
+function impactName(id,event) {
+  const kind = event.participants?.find(body=>body.id===id)?.kind;
+  if (id === 'sun') return stellarNames[kind] ?? sun.name;
+  return bodyName(id);
+}
+
+function eventLabels(event) {
+  const removed = event.removed ? impactName(event.removed,event) : '';
+  const survivor = event.survivor ? impactName(event.survivor,event) : '';
+  const subject = event.subject ? impactName(event.subject,event) : '';
+  const before = stellarNames[event.kindBefore] ?? sun.name;
+  const after = stellarNames[event.kind] ?? '主系列星';
+  const impactData = Number.isFinite(event.speedKm)
+    ? '接触速度 '+event.speedKm.toFixed(2)+' km/s · 衝突角 '+event.angle.toFixed(1)+'°'
+    : '';
   switch (event.type) {
-    case 'supernova': return '超新星爆発 · 噴出物が外側へ拡大';
-    case 'blast-hit': return bodyName(event.subject)+'に噴出物が到達 · 速度変化 '+event.deltaV.toPrecision(2)+' km/s';
-    case 'stellar-stage': return '中心星が'+stellarNames[event.kind]+'になりました';
-    case 'envelope': return '中心星が外層を放出 · 白色矮星が残りました';
-    case 'collapse': return '重力崩壊 · ブラックホールが形成されました';
-    case 'fragmentation': return bodyName(event.removed)+'と'+bodyName(event.survivor)+'が高速衝突 · '
-      +Math.round((1-event.boundFraction)*100)+'%が破片に · '+event.speedKm.toFixed(1)+' km/s';
-    case 'hit-run': return bodyName(event.subject)+'と'+bodyName(event.target)+'がかすめ衝突 · 両天体が通過';
-    case 'flyby': return bodyName(event.subject)+'が'+bodyName(event.target)+'を接近通過'
-      +' · 最接近 '+Math.round(event.closestKm).toLocaleString('ja-JP')+' km · 進行方向 '+event.turn.toFixed(1)
-      +'°変化 · 太陽基準の速度 '+(event.deltaV>=0 ? '+' : '')+event.deltaV.toFixed(2)+' km/s';
-    case 'capture': return bodyName(event.removed)+'が潮汐破壊 · ブラックホールへ降着';
-    default: return bodyName(event.removed)+'が'+bodyName(event.survivor)+'に衝突・合体';
+    case 'stellar-stage': return [
+      before+' → '+after,
+      event.kind === 'red-dwarf' ? '変更した質量で赤色矮星に分類されました。'
+        : '中心星の半径と色が変化しました。'
+    ];
+    case 'supernova': return [before+'の超新星爆発 → '+after,'噴出物が外側へ拡大します。'];
+    case 'envelope': return [before+'が外層を放出 → 白色矮星','中心星の外層が失われ、白色矮星が残りました。'];
+    case 'collapse': return [before+'が重力崩壊 → ブラックホール','崩壊後は地平面を持つ天体として計算します。'];
+    case 'blast-hit': return [subject+'に超新星の噴出物が到達','太陽系内での速度変化 '+event.deltaV.toPrecision(2)+' km/s'];
+    case 'fragmentation': return [
+      removed+'と'+survivor+'が高速衝突 · '+removed+'が破砕・消滅',
+      impactData+' · '+Math.round((1-event.boundFraction)*100)+'%が破片になりました。'
+    ];
+    case 'hit-run': return [subject+'と'+impactName(event.target,event)+'がかすめ衝突',impactData+' · 両天体が残りました。'];
+    case 'flyby': return [subject+'が'+impactName(event.target,event)+'を接近通過',
+      '最接近 '+Math.round(event.closestKm).toLocaleString('ja-JP')+' km · 進行方向 '+event.turn.toFixed(1)
+      +'°変化 · 太陽基準の速度 '+(event.deltaV>=0 ? '+' : '')+event.deltaV.toFixed(2)+' km/s'];
+    case 'capture': return [removed+'が潮汐破壊 · '+survivor+'に吸収',impactData+' · '+removed+'は天体一覧で消滅扱いになります。'];
+    default: return [removed+'が'+survivor+'に衝突・合体 · '+removed+'が消滅',impactData];
   }
+}
+
+const replayTypes = new Set(['collision','fragmentation','hit-run','capture','stellar-stage','collapse','supernova','envelope']);
+
+function chooseEvent(event,detail) {
+  const element = get('event-detail');
+  fieldValue('event-detail',detail);
+  element.hidden = !detail;
+  const canReplay = replayTypes.has(event.type);
+  replayEvent = canReplay ? event : undefined;
+  get('replay-impact').hidden = !canReplay;
 }
 
 function recordEvents(since) {
   if (experiment.events.length === since) return;
   for (const event of experiment.events.slice(since)) {
-    const message = eventMessage(event);
-    const timestamp = new Date(experiment.time+event.at*DAY+JST).toISOString().slice(0,16).replace('T',' ');
+    const [title,detail] = eventLabels(event);
+    const iso = new Date(experiment.time+event.at*DAY+JST).toISOString();
+    const timestamp = iso.slice(0,19).replace('T',' ')+' JST';
     const item = document.createElement('li');
-    item.textContent = timestamp+' JST · '+message;
+    const button = document.createElement('button');
+    const stamp = document.createElement('time');
+    stamp.dateTime = iso.slice(0,-1)+'+09:00';
+    stamp.textContent = timestamp;
+    button.type = 'button';
+    button.append(stamp,title);
+    button.addEventListener('click',()=>chooseEvent(event,detail));
+    item.append(button);
     get('impact-list').prepend(item);
     get('impact-list').hidden = false;
-    get('impact-note').textContent = message;
+    fieldValue('impact-note',title);
     get('impact-note').hidden = false;
     if (event.removed) {
       controls.get(event.removed)?.setAttribute('data-merged','');
+      const option = quickOptions.get(event.removed);
+      if (option) option.disabled = true;
       trails.delete(event.removed);
     }
-    if (['collision','fragmentation','hit-run','capture','supernova','blast-hit','envelope'].includes(event.type)) {
-      const duration = event.type === 'supernova' ? 2500 : event.type === 'blast-hit' ? 750 : 2600;
-      flashes.push({...event,start:performance.now(),duration});
-      if (event.participants?.length) {
-        lastImpact = event;
-        get('replay-impact').hidden = false;
-      }
+    if (replayTypes.has(event.type) || event.type === 'blast-hit') {
+      const duration = event.type === 'blast-hit' ? 750 : event.type === 'stellar-stage' ? 3600 : 2860;
+      const colors = event.participants?.map(body=>bodies.find(entry=>entry.id===body.id)?.color ?? '#bb9f8f');
+      flashes.push({...event,colors,start:performance.now(),duration});
+      if (replayTypes.has(event.type)) chooseEvent(event,detail);
     }
   }
   if (getState(selected)?.active === false) {
@@ -864,12 +1024,14 @@ function resetEffects() {
   trails = new Map();
   nextSample = 0;
   flashes = [];
-  lastImpact = undefined;
+  replayEvent = undefined;
   get('replay-impact').hidden = true;
+  get('event-detail').hidden = true;
   get('impact-list').replaceChildren();
   get('impact-list').hidden = true;
   get('impact-note').hidden = true;
   for (const button of controls.values()) button.removeAttribute('data-merged');
+  for (const option of quickOptions.values()) option.disabled = false;
 }
 
 function evolve(days) {
@@ -891,6 +1053,8 @@ function setRunning(play) {
   previous = undefined;
   get('play').setAttribute('aria-label', play ? '一時停止' : '再生');
   get('play-icon').textContent = play ? '❚❚' : '▶';
+  get('quick-play').textContent = play ? '❚❚ 停止' : '▶ 再生';
+  get('quick-play').setAttribute('aria-pressed',String(play));
   if (play) frame = requestAnimationFrame(tick);
   else animateImpacts();
 }
@@ -921,6 +1085,10 @@ function setTime(value) {
 
 for (const name of ['solar','stars','sky']) {
   get('view-'+name).addEventListener('click',()=>{
+    if (name === 'sky' && skyMode === 'off' && viewMode !== 'sky') {
+      skyMode = 'all';
+      get('sky-mode').value = 'all';
+    }
     setScene(name);
     update();
   });
@@ -937,12 +1105,17 @@ get('center-body').addEventListener('click',()=>{
   update();
 });
 get('zoom-body').addEventListener('click',()=>{
-  const body = bodies.find(entry=>entry.id===get('quick-body').value);
+  const body = bodies.find(entry=>entry.id===quickBody.value) ?? extraBodies.get(quickBody.value);
   if (!body) return;
   const vector = bodyVector(body);
   if (!vector) return;
-  const radius = getState(body)?.radius ?? physical[body.id].radius;
+  const radius = getState(body)?.radius ?? observationalPhysical(body.id)?.radius;
+  get('small-visible').checked ||= Boolean(body.group);
   selectBody(body);
+  if (!radius) {
+    toggleFocus();
+    return;
+  }
   const anchor = solarPoint(vector);
   tracking = {body,anchor};
   target = anchor;
@@ -957,7 +1130,21 @@ get('catalog-jump').addEventListener('click',()=>{
 get('sky-mode').addEventListener('change',event=>{
   skyMode = event.currentTarget.value;
   setScene('sky');
+  setSheet(false);
   update();
+});
+get('open-star-sky').addEventListener('click',()=>{
+  if (skyMode === 'off') {
+    skyMode = 'all';
+    get('sky-mode').value = 'all';
+  }
+  setScene('sky');
+  setSheet(false);
+  update();
+});
+get('hide-hud').addEventListener('click',()=>{
+  showBodyHud = false;
+  get('body-hud').hidden = true;
 });
 get('constellation-select').addEventListener('change',event=>{
   const figure = skyFigures.find(entry=>entry.id===event.currentTarget.value);
@@ -1023,11 +1210,12 @@ get('moon-view').addEventListener('click',()=>{
 get('moon-select').addEventListener('change',event=>{
   moonSelection = forHost(selected.id).find(body=>body.id===event.currentTarget.value);
   if (moonSelection) {
-    const current = Math.hypot(...moonPoint(moonSelection,time));
-    get('moon-readout').textContent = moonSelection.name+' · 現在の中心間距離 約 '+Math.round(current).toLocaleString('ja-JP')
-      +' km · 平均公転周期 '+moonSelection.p+' 日';
+    showBodyHud = true;
     openMoonSystem();
-  } else if (moonSystem) update();
+  } else if (moonSystem) {
+    fieldValue('moon-readout',bodyName(moonSystem.id)+' · 主要衛星 '+forHost(moonSystem.id).length+'個');
+    update();
+  }
 });
 get('properties').addEventListener('focusin', event => {
   if (event.target.tagName === 'INPUT' && running) setRunning(false);
@@ -1061,15 +1249,18 @@ get('late-age').addEventListener('click',() => {
   update();
 });
 get('replay-impact').addEventListener('click',()=>{
-  if (!lastImpact) return;
+  if (!replayEvent) return;
   setScene('solar');
   setRunning(false);
   if (moonSystem) closeMoonSystem();
   if (focus) toggleFocus();
   tracking = undefined;
-  target = solarPoint(lastImpact.place);
+  target = solarPoint(replayEvent.place);
   zoom = Math.max(9,zoom);
-  flashes = [{...lastImpact,start:performance.now(),duration:3300,replay:true}];
+  const colors = replayEvent.participants?.map(body=>bodies.find(entry=>entry.id===body.id)?.color ?? '#bb9f8f');
+  const [title] = eventLabels(replayEvent);
+  fieldValue('impact-note',title);
+  flashes = [{...replayEvent,colors,start:performance.now(),duration:3900,replay:true}];
   setSheet(false);
   update();
   animateImpacts();
@@ -1111,26 +1302,12 @@ get('exit-focus').addEventListener('click', () => {
   } else toggleFocus();
   sky.focus({preventScroll:true});
 });
-get('zoom-out').addEventListener('click', () => changeZoom(zoom / 1.35));
-get('zoom-in').addEventListener('click', () => changeZoom(zoom * 1.35));
-get('reset-zoom').addEventListener('click', () => {
-  if (viewMode === 'stars') {
-    stellarHighlight = undefined;
-    const nearest = nearbyStars[0][2]*LIGHT_YEARS_PER_PC;
-    get('star-scene-note').textContent = 'プロキシマ・ケンタウリまで約 '+nearest.toFixed(3)+' 光年';
-    get('star-scene-note').hidden = false;
-  }
-  tracking = undefined;
-  zoom = 1;
-  target = [0,0,0];
-  yaw = DEFAULT_YAW;
-  elevation = DEFAULT_ELEVATION;
-  update();
-});
-get('play').addEventListener('click', () => {
-  setStatus();
-  setRunning(!running);
-});
+for (const id of ['play','quick-play']) {
+  get(id).addEventListener('click',()=>{
+    setStatus();
+    setRunning(!running);
+  });
+}
 get('prev').addEventListener('click', () => setTime(time - DAY));
 get('next').addEventListener('click', () => {
   if (!experiment) {
@@ -1206,7 +1383,6 @@ function endPointer(event) {
     return;
   }
   if (viewMode === 'sky') {
-    if (skyMode === 'off') return;
     const nearby = skyHits.map(mark=>({mark,distance:Math.hypot(mark.x-point.x,mark.y-point.y)}))
       .sort((a,b)=>a.distance-b.distance)[0];
     if (nearby?.distance<=15) {
@@ -1407,4 +1583,4 @@ for (const type of ['touchstart','touchmove','gesturestart','gesturechange']) {
 }
 
 initGlobes();
-selectBody(selected);
+selectBody(selected,false);
