@@ -7,8 +7,8 @@
   <meta name="description" content="太陽系の惑星を探索する、千葉工業大学天文研究部の軌道シミュレーター。">
   <title>ATLAS | 3D太陽系シミュレーター</title>
   <link rel="icon" href="./favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="./style.css?v=auto1">
-  <script type="module" src="./atlas.mjs?v=auto1"></script>
+  <link rel="stylesheet" href="./style.css?v=catalog1">
+  <script type="module" src="./atlas.mjs?v=catalog1"></script>
 </head>
 <body>
 <div id="viewport">
@@ -40,9 +40,10 @@
       </div>
       <div class="sheet-content" id="sheet-content" inert>
         <div class="settings">
-          <button type="button" id="zodiac" aria-pressed="true">黄道十二星座</button>
+          <button type="button" id="catalog-jump">観測レイヤー</button>
           <button type="button" id="tilt" aria-pressed="false">真上から</button>
           <button type="button" id="focus-body" aria-pressed="false">天体を拡大</button>
+          <button type="button" id="moon-view" aria-pressed="false">衛星系を見る</button>
           <div class="zoom" role="group" aria-label="表示倍率">
             <button type="button" id="zoom-out" aria-label="縮小">−</button>
             <button type="button" id="reset-zoom" aria-label="視点と倍率をリセット">1×</button>
@@ -74,14 +75,32 @@
             <p class="physical-readout" id="physical-readout"></p>
           </div>
         </section>
+        <details class="experiment" id="catalog">
+          <summary>観測レイヤー</summary>
+          <div class="catalog-fields">
+            <label class="field">星座表示<select id="sky-mode"><option value="zodiac">黄道十二星座</option><option value="all" selected>全天88星座</option><option value="off">非表示</option></select></label>
+            <label class="field">星座を探す<select id="constellation-select"><option value="">星座を選択</option></select></label>
+            <label class="field">星の位置<select id="star-select" disabled><option value="">星を選択</option></select></label>
+          </div>
+          <p id="star-readout" class="physical-readout">J2000の恒星方向を太陽系の背景に投影します。</p>
+          <div class="catalog-checks">
+            <label><input type="checkbox" id="small-visible" checked>準惑星・外縁天体・小惑星</label>
+            <label><input type="checkbox" id="belts-visible" checked>小惑星帯・カイパーベルト</label>
+          </div>
+          <div class="catalog-fields">
+            <label class="field">小天体を選択<select id="small-select"><option value="">天体を選択</option></select></label>
+            <label class="field">選択した天体の衛星<select id="moon-select" disabled><option value="">衛星を選択</option></select></label>
+          </div>
+          <p id="moon-readout" class="physical-readout"></p>
+        </details>
         <details class="experiment" id="experiment">
           <summary>重力実験</summary>
           <p class="experiment-help">変更した条件で時間を進めると、衝突や恒星進化が条件に応じて起こります。</p>
           <p id="experiment-help">選んだ天体の値を変えて、今の日付からシミュレーションを開始できます。</p>
           <form id="properties" aria-describedby="experiment-help">
-            <label class="field"><span id="mass-unit">質量（10²⁴ kg）</span><input id="mass" type="number" min="0" max="120000000" step="any" inputmode="decimal" required></label>
-            <label class="field">平均半径（km）<input id="physical-radius" type="number" min="1" max="4500000000" step="any" inputmode="decimal" required></label>
-            <label class="field">速度倍率<input id="velocity-factor" type="number" min="0" max="5" step="any" inputmode="decimal" value="1" required></label>
+            <label class="field"><span id="mass-unit">質量（10²⁴ kg）</span><input id="mass" type="number" min="0" max="180000000" step="any" inputmode="decimal" required></label>
+            <label class="field">平均半径（km）<input id="physical-radius" type="number" min="1" max="6750000000" step="any" inputmode="decimal" required></label>
+            <label class="field">速度倍率<input id="velocity-factor" type="number" min="0" max="7.5" step="any" inputmode="decimal" value="1" required></label>
             <button type="submit" id="apply-properties">適用</button>
             <button type="button" id="reset-experiment" hidden>標準の太陽系に戻す</button>
           </form>
@@ -91,14 +110,16 @@
             <p class="experiment-help">年齢だけを変更し、軌道は現在の状態から計算します。</p>
           </div>
           <p class="experiment-result" id="experiment-result" role="status"></p>
+          <button type="button" id="replay-impact" hidden>最後の衝突をリプレイ</button>
           <ol id="impact-list" aria-label="現象の記録" hidden></ol>
         </details>
         <details class="model" id="model">
           <summary>計算モデルと精度</summary>
           <p>NASA/JPLの近似軌道要素（Table 1）を日付に合わせて更新し、ケプラー方程式を解いて太陽中心・J2000黄道座標を求めています。対象期間は1800〜2050年。地球は地球と月の共通重心で表現しています。</p>
           <p>進行倍率×1は実時間1秒につきシミュレーション内の1日です。重力実験はJPL近似位置とそこから求めた速度で開始し、ニュートンの万有引力で発展させます。接触は3D距離と半径で判定し、接触角度・相対速度・重力結合エネルギーに応じて合体、破砕、かすめ衝突に分かれます。発光と衝撃波は模式表示で、破片は重力を受ける追跡点です。恒星の進化は質量と年齢による簡略モデルです。超新星の噴出物による力積とブラックホールの潮汐破壊は近似計算です。実験中の過去への移動は、標準の太陽系へ戻してから行えます。</p>
-          <p>黄道十二星座は星の方向を外周に投影した目印です。星座の線はd3-celestialのデータを使用しています。伝統的な12星座を表示し、黄道が通るへびつかい座はこの表示の対象外です。</p>
+          <p>星座の線はd3-celestial、各星の距離はYale Bright Star Catalogueの座標とHipparcos年周視差を照合した値です。星座に一つの距離はありません。全天表示は一度に見えている半球を描画します。星の固有運動や観測時の視差は反映していません。</p>
           <p>入力は日本時間の午前0時を基準とし、UTCからのユリウス日をTDBの近似として使用します。表示桁数は計算結果の精度を表しません。天体の描画サイズは見やすさのために拡大しています。全体表示では距離を非線形に圧縮しています。画面で重なって見える場合も、衝突判定には実際の3D距離と半径を使います。</p>
+          <p>小天体は二体軌道の近似、衛星はJPL平均軌道要素による近似です。衛星と小天体は観測用で、重力実験の加害天体には含みません。帯の点は分布を示す模式表示です。</p>
           <p>惑星表面は観察のための模式的な描画です。地表の地理、雲、模様、自転位相、環の向きは時刻に対応する観測データを使っていません。</p>
           <p><a href="https://ssd.jpl.nasa.gov/planets/approx_pos.html">NASA/JPL 惑星位置の近似式と公称誤差 ↗</a> · <a href="https://ssd.jpl.nasa.gov/planets/phys_par.html">惑星の質量と平均半径 ↗</a> · <a href="./LICENSE-d3-celestial.txt">星座データのライセンス ↗</a></p>
         </details>

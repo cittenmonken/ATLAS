@@ -1,5 +1,6 @@
 Source: https://github.com/ofrohn/d3-celestial/blob/master/data/constellations.lines.json
-ATLAS redistributes only the line coordinates for the traditional twelve zodiac constellations.
+ATLAS redistributes the constellation line coordinates and Japanese constellation labels.
+Name source: https://github.com/ofrohn/d3-celestial/blob/master/data/constellations.json
 
 Copyright (c) 2015, Olaf Frohn
 All rights reserved.
@@ -13,3 +14,16 @@ Redistribution and use in source and binary forms, with or without modification,
 3. Neither the name of the copyright holder nor the names of its contributors may be used to endorse or promote products derived from this software without specific prior written permission.
 
 THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+
+Stellar distance cross-identifications:
+https://github.com/isene/starmap/blob/master/data/stars.csv
+https://github.com/isene/starmap/blob/master/data/README.md
+The Bright Star Catalogue, 5th Revised Edition, Hoffleit and Warren (1991)
+https://tdc-www.harvard.edu/catalogs/bsc5.html
+The Hipparcos and Tycho Catalogues, ESA SP-1200 (1997), CDS VizieR I/239
+https://cdsarc.cds.unistra.fr/viz-bin/cat/I/239
+IAU Catalog of Star Names, Working Group on Star Names
+https://www.pas.rochester.edu/~emamajek/WGSN/IAU-CSN.txt
+ATLAS matches J2000 line vertices to catalogued stars by angular proximity.
+Distances remain absent where no parallax-derived match is available.

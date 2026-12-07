@@ -4,6 +4,7 @@ import {detectFlybys, evolveStar, schwarzschildRadius, startStellarClock, stella
 export {schwarzschildRadius};
 
 export const AU_KM = 149597870.7;
+export const LIMITS = {mass:1.8e8,radius:6.75e9,velocityFactor:7.5};
 export const G = 6.67430e-11 * 1e24 * 86400 ** 2 / (AU_KM * 1000) ** 3;
 export const physical = {
   sun: {mass:1988409.87, radius:695700},
@@ -95,7 +96,9 @@ function interact(state,a,b,at,normal,forceContact=false) {
   const blackHole = a.kind === 'black-hole' ? a : b.kind === 'black-hole' ? b : null;
   const place = a.p.map((value,i) => (value*b.radius+b.p[i]*a.radius)/(a.radius+b.radius));
   const speedKm = speed*AU_KM/86400;
-  const impact = {at,place,speedKm,angle,energy:specific*(AU_KM*1000/86400)**2};
+  const impact = {at,place,speedKm,angle,energy:specific*(AU_KM*1000/86400)**2,
+    normal,incident: speed ? relative.map(value=>value/speed) : normal.map(value=>-value),
+    participants:[a,b].map(body=>({id:body.id,p:[...body.p],radius:body.radius}))};
 
   if (!central && !blackHole && !forceContact && closing > 0 && angle > 55 && speed > 1.12*escape) {
     const impulse = 1.28*closing*reduced;
@@ -157,9 +160,9 @@ export function resolveOverlaps(state,at) {
 
 export function applyProperties(state, id, {mass, radius, velocityFactor}) {
   const body = state.bodies.find(entry => entry.id === id && entry.active);
-  if (!body || !Number.isFinite(mass) || mass <= 0 || mass > 1.2e8
-    || !Number.isFinite(radius) || radius < 1 || radius > 4.5e9
-    || !Number.isFinite(velocityFactor) || velocityFactor < 0 || velocityFactor > 5) return false;
+  if (!body || !Number.isFinite(mass) || mass <= 0 || mass > LIMITS.mass
+    || !Number.isFinite(radius) || radius < 1 || radius > LIMITS.radius
+    || !Number.isFinite(velocityFactor) || velocityFactor < 0 || velocityFactor > LIMITS.velocityFactor) return false;
   const sun = state.bodies[0];
   const oldMass = body.mass;
   body.mass = mass;

@@ -245,3 +245,11 @@ button:disabled, input:disabled { opacity: .62; cursor: default; }
 .stellar-control button { min-height: 40px; font-size: 12px; }
 #stellar-clock { color: #d4e5ff; font-variant-numeric: tabular-nums; }
 #properties .field { max-width: 170px; }
+
+.catalog-fields { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; margin: 10px 0; }
+.catalog-fields .field { flex: 1 1 150px; min-width: 0; }
+.catalog-fields select { width: 100%; }
+.catalog-checks { display: flex; flex-wrap: wrap; gap: 8px 15px; margin: 12px 0; }
+.catalog-checks label { display: inline-flex; gap: 6px; align-items: center; }
+.catalog-checks input { min-height: auto; width: 17px; height: 17px; accent-color: var(--accent); }
+#replay-impact { min-height: 40px; margin: 5px 0; font-size: 12px; }

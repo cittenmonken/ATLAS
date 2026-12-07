@@ -1,3 +1,5 @@
+import {rings} from './catalog.mjs?v=catalog1';
+
 const vertex = `
 attribute vec3 aPosition;
 uniform vec3 uRight, uUp, uFront;
@@ -7,7 +9,7 @@ void main() {
   vPosition = aPosition;
   gl_Position = vec4(
     uCenter + vec2(dot(aPosition, uRight), dot(aPosition, uUp)) * uScale,
-    -dot(aPosition, uFront) * 0.34, 1.0
+    -dot(aPosition, uFront) * 0.19, 1.0
   );
 }
 `;
@@ -21,6 +23,7 @@ precision mediump float;
 uniform vec3 uFront, uLight;
 uniform int uBody, uRing;
 uniform float uSpin;
+uniform vec3 uRingColor, uRingBand, uSurfaceX, uSurfaceY, uPole;
 varying vec3 vPosition;
 
 float hash(vec3 p) {
@@ -104,17 +107,19 @@ vec3 surface(vec3 n) {
 void main() {
   if (uRing == 1) {
     float r = length(vPosition);
-    float gap = smoothstep(1.76,1.79,r) * (1.0-smoothstep(1.84,1.86,r));
-    float stripes = .76 + .12*sin(r*61.0) + .08*sin(r*135.0);
-    float edge = smoothstep(1.20,1.33,r) * (1.0-smoothstep(2.23,2.35,r));
-    float shadow = step(dot(vPosition,uLight),0.0) * (1.0-smoothstep(.93,1.02,length(cross(vPosition,uLight))));
-    gl_FragColor = vec4(vec3(.82,.71,.55) * stripes * (1.0-.87*shadow), edge * (1.0-.95*gap));
-    if (gl_FragColor.a < .04) discard;
+    float width = uRingBand.y-uRingBand.x;
+    float edge = smoothstep(uRingBand.x,uRingBand.x+width*.12,r)
+      *(1.0-smoothstep(uRingBand.y-width*.12,uRingBand.y,r));
+    float granular = .76+.11*sin(r*61.0)+.08*sin(r*135.0);
+    float shadow = step(dot(vPosition,uLight),0.0)*(1.0-smoothstep(.93,1.02,length(cross(vPosition,uLight))));
+    gl_FragColor = vec4(uRingColor*granular*(1.0-.92*shadow),edge*uRingBand.z);
+    if (gl_FragColor.a < .015) discard;
     return;
   }
   vec3 normal = normalize(vPosition);
+  vec3 surfaceNormal = vec3(dot(normal,uSurfaceX),dot(normal,uSurfaceY),dot(normal,uPole));
   float sn = sin(uSpin), cs = cos(uSpin);
-  vec3 local = vec3(cs*normal.x - sn*normal.y, sn*normal.x + cs*normal.y, normal.z);
+  vec3 local = vec3(cs*surfaceNormal.x - sn*surfaceNormal.y, sn*surfaceNormal.x + cs*surfaceNormal.y, surfaceNormal.z);
   float facing = max(dot(normal,uFront),0.0);
   vec3 color = surface(local);
   if (uBody == 0 || uBody >= 10) {
@@ -148,10 +153,18 @@ function spherePoint(fraction, longitude) {
   return [Math.cos(latitude) * Math.cos(longitude), Math.cos(latitude) * Math.sin(longitude), Math.sin(latitude)];
 }
 
-function ringPoint(fraction, longitude) {
-  const radius = 1.20 + fraction * 1.15;
-  const tilt = .467;
-  return [radius * Math.cos(longitude), radius * Math.sin(longitude) * Math.cos(tilt), radius * Math.sin(longitude) * Math.sin(tilt)];
+function realRingMeshes(gl, spec) {
+  return spec.bands.map(([inner,outer,opacity])=>{
+    // Narrow rings need a minimal visible width, centered on the catalogued radius.
+    const midpoint = (inner+outer)/(2*spec.radius);
+    const half = Math.max((outer-inner)/(2*spec.radius),.006);
+    const bounds = [midpoint-half,midpoint+half,opacity];
+    const shape = mesh(1,144,(fraction,angle)=>{
+      const radius = bounds[0]+(bounds[1]-bounds[0])*fraction;
+      return spec.basis.x.map((x,i)=>radius*(x*Math.cos(angle)+spec.basis.y[i]*Math.sin(angle)));
+    });
+    return {shape:bufferMesh(gl,shape),bounds};
+  });
 }
 
 function programFor(gl) {
@@ -193,12 +206,12 @@ export function createGlobes(canvas) {
   if (!gl) return null;
   const program = programFor(gl);
   const uniforms = Object.fromEntries(
-    ['Right','Up','Front','Center','Scale','Light','Body','Ring','Spin']
+    ['Right','Up','Front','Center','Scale','Light','Body','Ring','Spin','RingColor','RingBand','SurfaceX','SurfaceY','Pole']
       .map(name => [name, gl.getUniformLocation(program, 'u' + name)])
   );
   const points = gl.getAttribLocation(program, 'aPosition');
   const sphere = bufferMesh(gl, mesh(32, 48, spherePoint));
-  const rings = bufferMesh(gl, mesh(1, 96, ringPoint));
+  const planetaryRings = Object.fromEntries(Object.entries(rings).map(([id,spec])=>[id,realRingMeshes(gl,spec)]));
   gl.useProgram(program);
   gl.enableVertexAttribArray(points);
   gl.enable(gl.DEPTH_TEST);
@@ -228,8 +241,19 @@ export function createGlobes(canvas) {
         gl.uniform3fv(uniforms.Light, light);
         gl.uniform1i(uniforms.Body, index);
         gl.uniform1f(uniforms.Spin, spin);
+        const basis = rings[body.id]?.basis;
+        gl.uniform3fv(uniforms.SurfaceX,basis?.x ?? [1,0,0]);
+        gl.uniform3fv(uniforms.SurfaceY,basis?.y ?? [0,1,0]);
+        gl.uniform3fv(uniforms.Pole,basis?.normal ?? [0,0,1]);
         drawMesh(sphere, false);
-        if (body.id === 'saturn') drawMesh(rings, true);
+        const ringLayers = planetaryRings[body.id];
+        if (ringLayers) {
+          gl.uniform3fv(uniforms.RingColor,rings[body.id].tone);
+          for (const {shape,bounds} of ringLayers) {
+            gl.uniform3fv(uniforms.RingBand,bounds);
+            drawMesh(shape,true);
+          }
+        }
       }
     }
   };
