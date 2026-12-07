@@ -11,21 +11,70 @@ export const planets = [
   {id:'neptune', name:'海王星', en:'Neptune', color:'#819cff', size:10, nominal:[10, 1, 200], base:[30.06992276,.00859048,1.77004347,-55.12002969,44.96476227,131.78422574], rate:[.00026291,.00005105,.00035372,218.45945325,-.32241464,-.00508664]}
 ];
 
+// JPL Table 2a and 2b. Additional terms use b, c, s, f (angles in degrees).
+const longRangeElements = {
+  mercury: {
+    base:[.38709843,.20563661,7.00559432,252.25166724,77.45771895,48.33961819],
+    rate:[0,.00002123,-.00590158,149472.67486623,.15940013,-.12214182],nominal:[20,15,1]
+  },
+  venus: {
+    base:[.72332102,.00676399,3.39777545,181.97970850,131.76755713,76.67261496],
+    rate:[-.00000026,-.00005107,.00043494,58517.81560260,.05679648,-.27274174],nominal:[40,15,8]
+  },
+  earth: {
+    base:[1.00000018,.01673163,-.00054346,100.46691572,102.93005885,-5.11260389],
+    rate:[-.00000003,-.00003661,-.01337178,35999.37306329,.31795260,-.24123856],nominal:[40,15,15]
+  },
+  mars: {
+    base:[1.52371243,.09336511,1.85181869,-4.56813164,-23.91744784,49.71320984],
+    rate:[.00000097,.00009149,-.00724757,19140.29934243,.45223625,-.26852431],nominal:[100,40,30]
+  },
+  jupiter: {
+    base:[5.20248019,.04853590,1.29861416,34.33479152,14.27495244,100.29282654],
+    rate:[-.00002864,.00018026,-.00322699,3034.90371757,.18199196,.13024619],
+    correction:[-.00012452,.06064060,-.35635438,38.35125000],nominal:[600,100,1000]
+  },
+  saturn: {
+    base:[9.54149883,.05550825,2.49424102,50.07571329,92.86136063,113.63998702],
+    rate:[-.00003065,-.00032044,.00451969,1222.11494724,.54179478,-.25015002],
+    correction:[.00025899,-.13434469,.87320147,38.35125000],nominal:[1000,100,4000]
+  },
+  uranus: {
+    base:[19.18797948,.04685740,.77298127,314.20276625,172.43404441,73.96250215],
+    rate:[-.00020455,-.00001550,-.00180155,428.49512595,.09266985,.05739699],
+    correction:[.00058331,-.97731848,.17689245,7.67025000],nominal:[2000,30,8000]
+  },
+  neptune: {
+    base:[30.06952752,.00895439,1.77005520,304.22289287,46.68158724,131.78635853],
+    rate:[.00006447,.00000818,.00022400,218.46515314,.01009938,-.00606302],
+    correction:[-.00041348,.68346318,-.10162547,7.67025000],nominal:[400,15,4000]
+  }
+};
+
 export const DAY = 86400000;
 export const JST = 9 * DAY / 24;
 export const MIN = Date.UTC(1800, 0, 1) - JST;
 export const MAX = Date.UTC(2051, 0, 1) - JST - 1;
+export const LONG_MAX = Date.UTC(3001, 0, 1) - JST - 1;
 const radians = Math.PI / 180;
 export const TAU = 2 * Math.PI;
 
-export function elements(body, time) {
+export function nominalErrors(body,time) {
+  return time>MAX ? longRangeElements[body.id]?.nominal ?? body.nominal : body.nominal;
+}
+
+export function elements(body, time, longRange=time>MAX) {
   const centuries = (time / DAY + 2440587.5 - 2451545) / 36525;
+  const table = (longRange && longRangeElements[body.id]) || body;
   const [a, e, inclination, longitude, perihelion, node] =
-    body.base.map((value, index) => value + body.rate[index] * centuries);
+    table.base.map((value,index)=>value+table.rate[index]*centuries);
+  const [b,c,s,f]=table.correction ?? [0,0,0,0];
+  const phase=f*centuries*radians;
+  const mean=longitude-perihelion+b*centuries**2+c*Math.cos(phase)+s*Math.sin(phase);
   return {
     a, e, inclination: inclination * radians, node: node * radians,
     periapsis: (perihelion - node) * radians,
-    meanAnomaly: ((((longitude - perihelion) + 180) % 360 + 360) % 360 - 180) * radians
+    meanAnomaly: (((mean + 180) % 360 + 360) % 360 - 180) * radians
   };
 }
 

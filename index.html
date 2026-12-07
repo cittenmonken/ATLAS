@@ -7,8 +7,8 @@
   <meta name="description" content="太陽系を探索する、千葉工業大学 文化会 天文研究部の軌道シミュレーター。">
   <title>ATLAS | 3D太陽系シミュレーター</title>
   <link rel="icon" href="./favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="./style.css?v=constants1">
-  <script type="module" src="./atlas.mjs?v=constants1"></script>
+  <link rel="stylesheet" href="./style.css?v=longrange1">
+  <script type="module" src="./atlas.mjs?v=longrange1"></script>
 </head>
 <body>
 <div id="viewport">
@@ -49,6 +49,7 @@
       <canvas id="effects" aria-hidden="true"></canvas>
       <div class="scene-caption">
         <p id="camera-tip">1本指で回転 · 2本指で移動・拡大</p>
+        <p id="long-range-note" hidden>長期近似 · JPL Table 2</p>
         <p id="scale-note">太陽系 · 距離比を実寸表示</p>
         <p id="distance-scale" class="distance-scale"><span id="distance-line" aria-hidden="true"></span><span id="distance-number"></span></p>
         <p id="star-scene-note" hidden></p>
@@ -98,7 +99,7 @@
             <button type="button" id="prev" aria-label="1日前">−1日</button>
             <button type="button" id="next" aria-label="1日後">+1日</button>
           </div>
-          <label class="field">日付（JST）<input id="date" type="date" min="1800-01-01" max="2050-12-31" required></label>
+          <label class="field">日付（JST）<input id="date" type="date" min="1800-01-01" max="3000-12-31" required></label>
           <label class="field">進行倍率<select id="speed"><option value="1">×1</option><option value="5">×5</option><option value="10">×10</option><option value="15">×15</option><option value="25">×25</option><option value="50">×50</option><option value="75">×75</option><option value="100">×100</option><option value="125">×125</option><option value="150">×150</option><option value="300">×300</option><option value="500">×500</option><option value="1000">×1000</option><option value="1500">×1500</option><option value="2000">×2000</option><option value="5000">×5000</option></select></label>
           <button type="button" id="today">今日</button>
           <p class="status" id="status" role="status" hidden></p>
@@ -206,7 +207,7 @@
         </details>
         <details class="model" id="model">
           <summary>モデルなどの情報</summary>
-          <p>NASA/JPLの近似軌道要素（Table 1）を日付に合わせて更新し、ケプラー方程式を解いて太陽中心・J2000黄道座標を求めています。対象期間は1800〜2050年。地球は地球と月の共通重心で表現しています。</p>
+          <p>NASA/JPLの近似軌道要素（Table 1）を日付に合わせて更新し、ケプラー方程式を解いて太陽中心・J2000黄道座標を求めています。通常の対象期間は1800〜2050年です。確認後はTable 2の長期近似で3000年末まで進められます。地球は地球と月の共通重心で表現しています。</p>
           <p>進行倍率×1は実時間1秒につきシミュレーション内の1日です。重力実験はJPL近似位置とそこから求めた速度で開始し、ニュートンの万有引力で発展させます。接触は3D距離と半径で判定し、接触角度・相対速度・重力結合エネルギーに応じて合体、破砕、かすめ衝突に分かれます。発光と衝撃波は模式表示で、破片は重力を受ける追跡点です。恒星の進化は質量と年齢による簡略モデルです。超新星の噴出物による力積とブラックホールの潮汐破壊は近似計算です。実験中の過去への移動は、標準の太陽系へ戻してから行えます。</p>
           <p>星座の線はd3-celestial、各星の距離はYale Bright Star Catalogueの座標とHipparcos年周視差を照合した値です。星座に一つの距離はありません。「太陽からの星空」は見える方向だけを描きます。「恒星空間」では距離が得られた星を、太陽を原点として光年単位で配置します。地球視点は地球のモデル座標を原点とした空の方向を表示します。地上の地点・地平線・大気や光行差は含みません。恒星の固有運動と観測時の視差は反映していません。</p>
           <p>入力は日本時間の午前0時を基準とし、UTCからのユリウス日をTDBの近似として使用します。表示桁数は計算結果の精度を表しません。太陽系と背景の星座は同じカメラで投影します。星座線は遠方の星の方向を示します。画面上で半径が小さすぎる天体は目印の点で表します。拡大ビューは表面や輪を見るための表示です。衝突には実際の3D距離と半径を使います。</p>
@@ -218,7 +219,15 @@
         </details>
       </div>
     </section>
-    <dialog id="calculation-dialog" aria-labelledby="calculation-title">
+    <dialog class="simulation-dialog" id="long-range-dialog" aria-labelledby="long-range-title" aria-describedby="long-range-description">
+      <h2 id="long-range-title">標準モデルの上限に達しました</h2>
+      <p id="long-range-description">標準モデルは2050年末までです。2051年以降は惑星の位置の誤差が大きくなる可能性があります。長期近似で3000年末まで計算を続けますか？</p>
+      <form method="dialog">
+        <button type="submit" autofocus>キャンセル</button>
+        <button type="button" id="continue-long-range">続ける</button>
+      </form>
+    </dialog>
+    <dialog class="simulation-dialog" id="calculation-dialog" aria-labelledby="calculation-title">
       <h2 id="calculation-title">計算を一時停止しました</h2>
       <p id="calculation-reason"></p>
       <form method="dialog"><button type="submit" autofocus>閉じる</button></form>

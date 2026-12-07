@@ -384,7 +384,7 @@ button:disabled, input:disabled { opacity: .62; cursor: default; }
   background: #192d44;
   border-color: #5b7795;
 }
-#calculation-dialog {
+.simulation-dialog {
   width: min(420px, calc(100vw - 36px));
   max-height: 80dvh;
   padding: 19px;
@@ -393,7 +393,11 @@ button:disabled, input:disabled { opacity: .62; cursor: default; }
   background: #111e2d;
   color: var(--text);
 }
-#calculation-dialog::backdrop { background: #000a; }
-#calculation-dialog h2 { margin: 0; font-size: 18px; }
-#calculation-dialog p { font-size: 14px; }
+.simulation-dialog::backdrop { background: #000a; }
+.simulation-dialog h2 { margin: 0; font-size: 18px; }
+.simulation-dialog p { font-size: 14px; }
 #environment-form .field { min-width: 0; }
+
+#long-range-note { color: #ffd29b; }
+#long-range-dialog form { display: flex; justify-content: end; gap: 8px; }
+#continue-long-range { background: #234f67; border-color: #6faecf; }

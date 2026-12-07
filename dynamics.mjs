@@ -1,6 +1,6 @@
 import {applyGasDrag,modelIssue,PHYSICAL_CONSTANTS} from './environment.mjs?v=constants1';
 import {advanceTracers} from './tracers.mjs?v=environment1';
-import {DAY, MIN, MAX, elements, position} from './orbits.mjs';
+import {DAY, MIN, MAX, LONG_MAX, elements, position} from './orbits.mjs?v=longrange1';
 import {detectFlybys, evolveStar, schwarzschildRadius, startStellarClock, stellarMassChanged} from './phenomena.mjs?v=constants1';
 
 export {schwarzschildRadius};
@@ -26,15 +26,17 @@ const difference = (a, b) => a.map((value, axis) => value - b[axis]);
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 
 export function startExperiment(bodies, time) {
-  const early = Math.max(MIN, time - .02 * DAY), late = Math.min(MAX, time + .02 * DAY);
+  const longRange=time>MAX;
+  const early = Math.max(longRange ? MAX+1 : MIN,time-.02*DAY);
+  const late = Math.min(longRange ? LONG_MAX : MAX,time+.02*DAY);
   const duration = (late - early) / DAY;
   return {
     time, elapsed:0, events:[], debris:[], encounters:new Map(), stellar:startStellarClock(),
     bodies:bodies.map(body => {
       const props = physical[body.id];
       if (body.id === 'sun') return {id:body.id, ...props, p:[0,0,0], v:[0,0,0], active:true};
-      const previous = position(elements(body, early));
-      const next = position(elements(body, late));
+      const previous = position(elements(body,early,longRange));
+      const next = position(elements(body,late,longRange));
       return {
         id:body.id, ...props, p:position(elements(body, time)),
         v:difference(next, previous).map(value => value / duration), active:true

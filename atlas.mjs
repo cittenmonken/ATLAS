@@ -1,7 +1,7 @@
 import {DEFAULT_ENVIRONMENT,PHYSICAL_CONSTANTS,equilibriumTemperature,modelIssue,validConstants,validEnvironment} from './environment.mjs?v=constants1';
 import {probes} from './probes.mjs?v=aligned1';
 import {initializeTracers} from './tracers.mjs?v=environment1';
-import {DAY, JST, MIN, MAX, TAU, planets, elements, orbitPoint, position} from './orbits.mjs';
+import {DAY, JST, MIN, MAX, LONG_MAX, TAU, planets, elements, nominalErrors, orbitPoint, position} from './orbits.mjs?v=longrange1';
 
 import {AU_PER_LIGHT_YEAR,camera,DEFAULT_ELEVATION,DEFAULT_YAW,MAX_SOLAR_ZOOM,MAX_ZOOM,SOLAR_UNIT_AU,STELLAR_UNIT_LY,TOP_ELEVATION,
   clipSegment,dot,fitRadiusZoom,panTarget,pixelsPerUnit,projectDisplay,scaleBar,sceneFrame,skyProjection,solarPoint,stellarPoint,solarCamera,solarProjection} from './space.mjs?v=aligned1';
@@ -9,7 +9,7 @@ import {nearbyStars} from './nearby-stars.mjs?v=realspace1';
 import {createGlobes} from './globes.mjs?v=inspector1';
 import {constellations,eclipticDirection,LIGHT_YEARS_PER_PC,stars as catalogStars,stellarPosition} from './zodiac.mjs?v=catalog1';
 import {belts,beltPoint,forHost,moons,moonPoint,rings,smallBodies,smallOrbit} from './catalog.mjs?v=aligned1';
-import {advance, applyProperties, AU_KM, gravityOf, instantaneous,LIMITS,orbitEllipse,physical,startExperiment} from './dynamics.mjs?v=constants1';
+import {advance, applyProperties, AU_KM, gravityOf, instantaneous,LIMITS,orbitEllipse,physical,startExperiment} from './dynamics.mjs?v=longrange1';
 
 import {setLateStellarAge,stellarNames,stellarTimeLeft} from './phenomena.mjs?v=constants1';
 import {drawBlackHole,drawBlastFront,drawDebris,drawTransient} from './effects.mjs?v=inspector1';
@@ -67,6 +67,8 @@ let yaw = DEFAULT_YAW;
 let elevation = DEFAULT_ELEVATION;
 let focus = false;
 let zoom = 1;
+let allowLongRange=false;
+let pendingLongRange;
 let time = today();
 let running = false;
 let frame = 0;
@@ -164,7 +166,7 @@ function today() {
 }
 
 function clamp(value) {
-  return Math.min(MAX, Math.max(MIN, value));
+  return Math.min(allowLongRange ? LONG_MAX : MAX, Math.max(MIN,value));
 }
 
 function setStatus(message = '') {
@@ -1024,9 +1026,10 @@ function details(reference) {
     fieldValue('estimate',selected === sun?'重力実験 · '+bodyName('sun')
       :'重力実験 · 瞬間軌道 · 相対速度 '+(current.speed*AU_KM/86400).toFixed(2)+' km/s');
   } else {
+    const error=nominalErrors(selected,time);
     fieldValue('estimate',selected.group?groupNames[selected.group]+' · 二体近似の観測値':base
-      ? 'JPL公称誤差　黄経 '+selected.nominal[0]+'″ / 黄緯 '+selected.nominal[1]+'″ / 距離 '
-        +(selected.nominal[2]*1000).toLocaleString('ja-JP')+' km'
+      ? (time>MAX?'長期近似 · ':'')+'JPL公称誤差　黄経 '+error[0]+'″ / 黄緯 '+error[1]+'″ / 距離 '
+        +(error[2]*1000).toLocaleString('ja-JP')+' km'
       : '座標の原点');
   }
   updateHud(text);
@@ -1054,6 +1057,7 @@ function bodyName(id) {
 function update() {
   const date = new Date(time+JST).toISOString().slice(0,10);
   if (get('date').value !== date) get('date').value = date;
+  get('long-range-note').hidden=Boolean(experiment) || time<=MAX;
   get('sheet-date').textContent = date.replaceAll('-','.')+' JST';
   const top = elevation === TOP_ELEVATION;
   get('tilt').setAttribute('aria-pressed',String(top));
@@ -1082,7 +1086,7 @@ function update() {
   updateStellarReadout();
   if (time !== cachedTime && !experiment) {
     cachedTime = time;
-    const dateKey = Math.floor(time/(DAY*30));
+    const dateKey = (time>MAX?'long:':'standard:')+Math.floor(time/(DAY*30));
     const previous = orbits;
     orbits = new Map([...planets,...smallBodies].map(body => {
       const orbit = body.group ? smallOrbit(body,time) : elements(body,time);
@@ -1521,6 +1525,27 @@ function setRunning(play) {
   else animateImpacts();
 }
 
+function requestLongRange(next,resume) {
+  setRunning(false);
+  pendingLongRange={next,resume};
+  setStatus('標準モデルは2050年末までです。');
+  const dialog=get('long-range-dialog');
+  if (!dialog.open) dialog.showModal();
+}
+
+get('long-range-dialog').addEventListener('close',()=>{pendingLongRange=undefined;});
+get('continue-long-range').addEventListener('click',()=>{
+  if (!pendingLongRange) return;
+  const {next,resume}=pendingLongRange;
+  pendingLongRange=undefined;
+  allowLongRange=true;
+  get('long-range-dialog').close();
+  time=clamp(next);
+  setStatus('');
+  update();
+  if (resume && time<LONG_MAX) setRunning(true);
+});
+
 function tick(now) {
   if (!running) return;
   if (previous !== undefined) {
@@ -1533,9 +1558,14 @@ function tick(now) {
       update();
       return;
     }
-    if (!experiment && time === MAX) {
+    if (!experiment && !allowLongRange && time===MAX) {
+      requestLongRange(MAX+1,true);
+      update();
+      return;
+    }
+    if (!experiment && time===LONG_MAX) {
       setRunning(false);
-      setStatus('計算できる期間の端に到達しました。');
+      setStatus('長期近似の上限（3000年末）に達しました。');
       update();
       return;
     }
@@ -1547,8 +1577,13 @@ function tick(now) {
 
 function setTime(value) {
   setRunning(false);
+  if (!allowLongRange && value>MAX && value<=LONG_MAX) {
+    requestLongRange(value,false);
+    update();
+    return;
+  }
   time = clamp(value);
-  setStatus(value < MIN || value > MAX ? '計算できる期間は1800〜2050年です。' : '');
+  setStatus(value<MIN || value>LONG_MAX ? '1800年から3000年までの日付を指定してください。' : '');
   update();
 }
 
@@ -1805,7 +1840,7 @@ get('reset-experiment').addEventListener('click', () => {
   zoom = 1;
   get('experiment-result').textContent = referenceTime === time
     ? '現在の日付の標準モデルに戻しました。'
-    : '標準モデルの対応期間に合わせて、日付を2050年末に戻しました。';
+    : '現在使用できる軌道モデルの最終日に戻しました。';
   time = referenceTime;
   syncProperties();
   setStatus();
@@ -1865,7 +1900,7 @@ get('date').addEventListener('change', event => {
   const input = event.currentTarget;
   if (!input.validity.valid || !Number.isFinite(input.valueAsNumber) || input.value.length !== 10) {
     setRunning(false);
-    setStatus('1800年1月1日から2050年12月31日までの日付を指定してください。');
+    setStatus('1800年1月1日から3000年12月31日までの日付を指定してください。');
     update();
     return;
   }
