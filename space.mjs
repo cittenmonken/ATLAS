@@ -86,3 +86,21 @@ export function clipSegment(a,b,width,height) {
   }
   return [a.x+enter*dx,a.y+enter*dy,a.x+leave*dx,a.y+leave*dy];
 }
+
+// A single pinhole camera for nearby objects and directions at infinity.
+export function solarCamera(zoom,width,height,frame,offset) {
+  const lens=Math.min(zoom,6);
+  return {
+    cx:frame.cx+offset[0], cy:frame.cy+offset[1],
+    focal:Math.min(width,frame.height)*.60*lens,
+    distance:(.60/.43)*lens/zoom
+  };
+}
+export function solarProjection(vector,axes,target,view) {
+  const relative=vector.map((x,i)=>x-target[i]);
+  const depth=dot(relative,axes.front);
+  const forward=view.distance-depth;
+  const magnification=view.focal/Math.max(view.distance*.0001,forward);
+  return {x:view.cx+dot(relative,axes.right)*magnification,y:view.cy-dot(relative,axes.up)*magnification,
+    depth,perspective:view.distance/forward,visible:forward>view.distance*.0001};
+}

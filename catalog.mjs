@@ -2,7 +2,7 @@ import {DAY,TAU,orbitPoint,position} from './orbits.mjs';
 import {eclipticDirection} from './zodiac.mjs?v=catalog1';
 import {moons} from './moons.mjs';
 export {moons} from './moons.mjs';
-export {smallBodies} from './small-bodies.mjs';
+export {smallBodies} from './small-bodies.mjs?v=aligned1';
 
 export const KM_PER_AU = 149597870.7;
 const RAD = Math.PI/180;

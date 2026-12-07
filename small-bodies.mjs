@@ -13,5 +13,7 @@ export const smallBodies = [
   {"id":"pluto","name":"冥王星","en":"Pluto","group":"dwarf","color":"#dec2a6","size":5,"number":134340,"epoch":2451545,"orbit":[39.48168677,0.24880766,17.14175,110.30347,113.76328999999998,14.86205000000001,0.003975265017667844]},
   {"id":"pallas","name":"パラス","en":"Pallas","group":"asteroid","color":"#c4b4a5","size":3,"number":2,"epoch":2461200.5,"orbit":[2.769559,0.2307001,34.93279,172.88661,310.96993,254.24963,0.2138396]},
   {"id":"eros","name":"エロス","en":"Eros","group":"asteroid","color":"#c4b4a5","size":3,"number":433,"epoch":2461200.5,"orbit":[1.458244,0.222878,10.82855,304.26797,178.91814,62.51145,0.5597150425430125]},
-  {"id":"bennu","name":"ベンヌ","en":"Bennu","group":"asteroid","color":"#c4b4a5","size":3,"number":101955,"epoch":2460000.5,"orbit":[1.125996,0.203719,6.0339,1.9973,65.3366,162.57668,0.8249108285043504]}
+  {"id":"bennu","name":"ベンヌ","en":"Bennu","group":"asteroid","color":"#c4b4a5","size":3,"number":101955,"epoch":2460000.5,"orbit":[1.125996,0.203719,6.0339,1.9973,65.3366,162.57668,0.8249108285043504]},
+  {"id":"ryugu","name":"リュウグウ","en":"Ryugu","group":"asteroid","color":"#bdab9e","size":3,"number":162173,"epoch":2461200.5,"orbit":[1.19,0.191,5.87,251,212,62.3,0.758]},
+  {"id":"itokawa","name":"イトカワ","en":"Itokawa","group":"asteroid","color":"#d1bda5","size":3,"number":25143,"epoch":2461200.5,"orbit":[1.32,0.28,1.62,69.1,163,171,0.647]}
 ];

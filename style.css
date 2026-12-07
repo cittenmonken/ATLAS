@@ -322,3 +322,38 @@ button:disabled, input:disabled { opacity: .62; cursor: default; }
 #impact-list li button { width: 100%; padding: 5px 7px; min-height: 36px; text-align: left; font-size: 12px; white-space: normal; }
 #impact-list time { color: var(--muted); display: block; font-size: 10px; }
 #impact-note { text-shadow: 0 1px 7px black; font-weight: 650; }
+
+.sheet details { padding-top: 0; }
+.sheet details > summary {
+  min-height: 48px;
+  padding-block: 13px;
+  line-height: 21px;
+}
+.sheet .field select { height: 44px; }
+.quick-zoom-row { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); width: 176px; }
+.quick-zoom-row select, .quick-zoom-row button { width: 100%; height: 44px; }
+.quick-zoom-row select { text-overflow: ellipsis; }
+.sky[data-quick] .scene-caption { max-width: calc(100% - 202px); }
+
+@media (min-width: 740px) and (min-height: 480px) {
+  #viewport { --panel-width: clamp(310px,34vw,455px); }
+  #viewport[data-panel-open] .top-controls, #viewport[data-panel-open] .sky { right: var(--panel-width); }
+  .sheet-backdrop { display: none; }
+  .sheet {
+    left: auto;
+    top: 0;
+    bottom: auto;
+    right: 0;
+    width: 138px;
+    min-height: 58px;
+    max-height: 58px;
+    border: 1px solid #324661;
+    border-radius: 0 0 0 14px;
+    transition: none;
+  }
+  .sheet[data-open] { width: var(--panel-width); height: 100%; max-height: 100%; border-radius: 0; }
+  .sheet-handle, .sheet-handle:hover { min-height: 57px; padding-top: 14px; cursor: pointer; }
+  .sheet .grip, .sheet:not([data-open]) #sheet-date { display: none; }
+  .sheet .inspector { grid-template-columns: 1fr; gap: 12px; }
+  .scene-caption, .quick-zoom { bottom: max(16px,env(safe-area-inset-bottom)); }
+}
