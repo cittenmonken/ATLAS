@@ -408,3 +408,7 @@ button:disabled, input:disabled { opacity: .62; cursor: default; }
 #catalog-galaxy + label input { min-height: 0; }
 #observer-form .field { min-width: 0; }
 #observer-form .field input { width: 100%; }
+
+#deep-sky-selection { color: #f3dda7; max-width: 42ch; }
+#catalog-deep ~ .field { margin-block: 5px; }
+#deep-source { align-self: center; font-size: 12px; }

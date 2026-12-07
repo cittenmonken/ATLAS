@@ -89,4 +89,9 @@
 
 天の川の帯は [ESA Gaia の座標変換](https://gea.esac.esa.int/archive/documentation/GDR4/Data_processing/chap_cu3ast/sec_cu3ast_intro/ssec_cu3ast_tansforms.html) に基づいて銀河面に沿って配置しています。帯の明るさや星の密度は模式的な分布です。地上の雲・光害・天候は含みません。
 
-「太陽系」を縮小すると、太陽系の位置を示した銀河表示へ切り替わります。銀河を拡大するか「太陽系に戻る」を押すと太陽系へ戻ります。「銀河を回転」では内側と外側が異なる角速度で回る様子を模式表示します。太陽系の公転周期は [NASAの概算](https://science.nasa.gov/sun/facts/) の約2億3000万年です。
+「太陽系」と天の川銀河の間は、太陽系外縁、[オールトの雲の推定範囲](https://science.nasa.gov/solar-system/oort-cloud/facts/)、近傍の恒星や星雲・星団のスケールを経て、連続した倍率で移動します。「太陽系に戻る」は直接戻る操作です。「銀河を回転」では内側と外側が異なる角速度で回る様子を模式表示します。太陽系の公転周期は [NASAの概算](https://science.nasa.gov/sun/facts/) の約2億3000万年です。
+
+
+### 星雲・星団・銀河・恒星
+
+観測レイヤーで大／小マゼラン雲、アンドロメダ銀河、プレアデス、オリオン大星雲、環状星雲、M13、シリウス、ベガ、リゲル、北極星を探せます。位置はJ2000の概略中心、距離は主に [NASA Hubble Messier Catalog](https://science.nasa.gov/mission/hubble/science/explore-the-night-sky/hubble-messier-catalog/) 掲載値と収録済みの恒星カタログに基づきます。大・小マゼラン雲はそれぞれ約16万・20万光年を使用します。色、見かけのサイズや形は識別用の模式描画です。
