@@ -7,8 +7,8 @@
   <meta name="description" content="太陽系を探索する、千葉工業大学 文化会 天文研究部の軌道シミュレーター。">
   <title>ATLAS | 3D太陽系シミュレーター</title>
   <link rel="icon" href="./favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="./style.css?v=longrange1">
-  <script type="module" src="./atlas.mjs?v=longrange1"></script>
+  <link rel="stylesheet" href="./style.css?v=galaxy1">
+  <script type="module" src="./atlas.mjs?v=galaxy1"></script>
 </head>
 <body>
 <div id="viewport">
@@ -53,6 +53,8 @@
         <p id="scale-note">太陽系 · 距離比を実寸表示</p>
         <p id="distance-scale" class="distance-scale"><span id="distance-line" aria-hidden="true"></span><span id="distance-number"></span></p>
         <p id="star-scene-note" hidden></p>
+        <p id="observer-status" hidden></p>
+        <p id="galaxy-clock" hidden></p>
       </div>
       <aside class="body-hud" id="body-hud" aria-label="選択した天体の情報" hidden>
         <div class="hud-heading"><strong id="hud-name"></strong><button type="button" id="hide-hud" aria-label="天体情報を非表示">×</button></div>
@@ -209,9 +211,10 @@
           <summary>モデルなどの情報</summary>
           <p>NASA/JPLの近似軌道要素（Table 1）を日付に合わせて更新し、ケプラー方程式を解いて太陽中心・J2000黄道座標を求めています。通常の対象期間は1800〜2050年です。確認後はTable 2の長期近似で3000年末まで進められます。地球は地球と月の共通重心で表現しています。</p>
           <p>進行倍率×1は実時間1秒につきシミュレーション内の1日です。重力実験はJPL近似位置とそこから求めた速度で開始し、ニュートンの万有引力で発展させます。接触は3D距離と半径で判定し、接触角度・相対速度・重力結合エネルギーに応じて合体、破砕、かすめ衝突に分かれます。発光と衝撃波は模式表示で、破片は重力を受ける追跡点です。恒星の進化は質量と年齢による簡略モデルです。超新星の噴出物による力積とブラックホールの潮汐破壊は近似計算です。実験中の過去への移動は、標準の太陽系へ戻してから行えます。</p>
-          <p>星座の線はd3-celestial、各星の距離はYale Bright Star Catalogueの座標とHipparcos年周視差を照合した値です。星座に一つの距離はありません。「太陽からの星空」は見える方向だけを描きます。「恒星空間」では距離が得られた星を、太陽を原点として光年単位で配置します。地球視点は地球のモデル座標を原点とした空の方向を表示します。地上の地点・地平線・大気や光行差は含みません。恒星の固有運動と観測時の視差は反映していません。</p>
+          <p>星座の線はd3-celestial、各星の距離はYale Bright Star Catalogueの座標とHipparcos年周視差を照合した値です。星座に一つの距離はありません。「太陽からの星空」は見える方向だけを描きます。「恒星空間」では距離が得られた星を、太陽を原点として光年単位で配置します。地球視点では観測地点・時刻から地平線と太陽高度を求め、昼・薄明・夜を描画します。大気と天の川の明るさは模式表現です。地形・天候・光害・大気差・歳差・光行差は含みません。恒星の固有運動と観測時の視差は反映していません。</p>
           <p>入力は日本時間の午前0時を基準とし、UTCからのユリウス日をTDBの近似として使用します。表示桁数は計算結果の精度を表しません。太陽系と背景の星座は同じカメラで投影します。星座線は遠方の星の方向を示します。画面上で半径が小さすぎる天体は目印の点で表します。拡大ビューは表面や輪を見るための表示です。衝突には実際の3D距離と半径を使います。</p>
           <p>標準表示では、小天体に二体軌道、衛星に平均軌道要素を使います。重力実験では、小惑星帯の代表粒子と主要惑星の収録衛星が、太陽と惑星から重力を受け、接触すると取り除かれます。粒子や衛星からの反作用と相互衝突は省略しています。個別収録の小天体、カイパーベルト、冥王星の衛星には標準軌道を使います。</p>
+          <p>太陽系を縮小すると銀河全体の表示に移ります。銀河の星は半径に応じた角速度で円運動させています。渦状腕は模式的な配置です。</p>
           <p>探査機はJPL Horizonsの太陽中心座標を補間して表示します。予測区間を含み、収録範囲外は表示しません。重力実験で探査機の飛行経路は再計算しません。</p>
           <p>表面重力は質量と平均半径による球対称近似です。公転半径は軌道長半径を表示し、重力実験ではその時点での軌道から求めます。自転周期は観測に基づく代表値で、衝突・恒星変化後の自転は未推定です。</p>
           <p>惑星表面は観察のための模式的な描画です。地表の地理、雲、模様、自転位相、環の向きは時刻に対応する観測データを使っていません。</p>
@@ -236,4 +239,25 @@
   </main>
 </div>
 </body>
-</html>
+</html>          <section class="catalog-group" aria-labelledby="catalog-galaxy">
+            <h3 id="catalog-galaxy">天の川銀河</h3>
+            <label><input type="checkbox" id="milky-way-visible" checked>地球視点・星空に天の川を表示</label>
+            <div class="catalog-actions"><button type="button" id="open-galaxy">銀河全体を見る</button></div>
+          </section>
+          <section class="catalog-group" aria-labelledby="catalog-observer">
+            <h3 id="catalog-observer">地球視点の観測地点</h3>
+            <form id="observer-form">
+              <div class="catalog-fields">
+                <label class="field">緯度（北＋）<input id="observer-latitude" type="number" min="-90" max="90" step="any" value="35.68" required></label>
+                <label class="field">経度（東＋）<input id="observer-longitude" type="number" min="-180" max="180" step="any" value="140.03" required></label>
+                <label class="field">観測時刻（JST）<input id="observer-time" type="time" step="60" value="00:00" required></label>
+              </div>
+              <div class="catalog-actions">
+                <button type="submit">地球視点に適用</button>
+                <button type="button" id="observer-now">現在の日時</button>
+                <button type="button" id="observer-sun">太陽の方向</button>
+              </div>
+            </form>
+            <p>初期地点は千葉県習志野市付近です。</p>
+          </section>
+

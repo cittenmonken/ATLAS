@@ -401,3 +401,10 @@ button:disabled, input:disabled { opacity: .62; cursor: default; }
 #long-range-note { color: #ffd29b; }
 #long-range-dialog form { display: flex; justify-content: end; gap: 8px; }
 #continue-long-range { background: #234f67; border-color: #6faecf; }
+
+#observer-status { max-width: 37ch; }
+#galaxy-clock { color: #e5c893; }
+#catalog-galaxy + label { display: flex; gap: 7px; align-items: center; font-size: 12px; }
+#catalog-galaxy + label input { min-height: 0; }
+#observer-form .field { min-width: 0; }
+#observer-form .field input { width: 100%; }
