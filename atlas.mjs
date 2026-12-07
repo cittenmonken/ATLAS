@@ -1,3 +1,4 @@
+import {DEFAULT_ENVIRONMENT,equilibriumTemperature,validEnvironment} from './environment.mjs?v=thermo1';
 import {probes} from './probes.mjs?v=aligned1';
 import {initializeTracers} from './tracers.mjs?v=environment1';
 import {DAY, JST, MIN, MAX, TAU, planets, elements, orbitPoint, position} from './orbits.mjs';
@@ -8,7 +9,7 @@ import {nearbyStars} from './nearby-stars.mjs?v=realspace1';
 import {createGlobes} from './globes.mjs?v=inspector1';
 import {constellations,eclipticDirection,LIGHT_YEARS_PER_PC,stars as catalogStars,stellarPosition} from './zodiac.mjs?v=catalog1';
 import {belts,beltPoint,forHost,moons,moonPoint,rings,smallBodies,smallOrbit} from './catalog.mjs?v=aligned1';
-import {advance, applyProperties, AU_KM, instantaneous,LIMITS,orbitEllipse,physical,startExperiment} from './dynamics.mjs?v=environment1';
+import {advance, applyProperties, AU_KM, instantaneous,LIMITS,orbitEllipse,physical,startExperiment} from './dynamics.mjs?v=thermo1';
 
 import {setLateStellarAge,stellarNames,stellarTimeLeft} from './phenomena.mjs?v=inspector1';
 import {drawBlackHole,drawBlastFront,drawDebris,drawTransient} from './effects.mjs?v=inspector1';
@@ -48,10 +49,13 @@ let skySelection;
 let starSelection;
 let moonSystem;
 let moonSelection;
+let moonCloseup = false;
+const eventRows = [];
 let replayEvent;
 let target = [0,0,0];
 let tracking;
 let experiment;
+let environment = DEFAULT_ENVIRONMENT;
 let savedView;
 let trails = new Map();
 let nextSample = 0;
@@ -377,6 +381,19 @@ function drawEarthSky(axes) {
   }
 }
 
+function drawRegionLabel(name,distance,axes,color,side=1,vertical=13) {
+  const label=project(axes.right.map(value=>side*value*distance),axes);
+  if (!label.visible || label.x<16 || label.x>width-16 || label.y<viewFrame.top || label.y>viewFrame.bottom) return;
+  context.font='600 11px system-ui';
+  const w=context.measureText(name).width;
+  const x=Math.max(5,Math.min(width-w-5,label.x-w/2));
+  context.strokeStyle='#050811';
+  context.lineWidth=3;
+  context.strokeText(name,x,label.y+vertical);
+  context.fillStyle=color;
+  context.fillText(name,x,label.y+vertical);
+}
+
 function drawBelts(axes) {
   if (zoom > 42) return;
   for (const belt of belts) {
@@ -389,14 +406,8 @@ function drawBelts(axes) {
       context.fillRect(x,y,1.1,1.1);
     }
     const distance = belt.kind === 'kuiper' ? 47 : 3.12;
-    if (belt.kind !== 'kuiper' && zoom < 2 && !experiment) continue;
-    const label = project(axes.right.map(value=>value*distance),axes);
-    if (label.visible && label.x>30 && label.x<width-30 && label.y>64 && label.y<height-75) {
-      context.font = '11px system-ui';
-      context.fillStyle = 'rgba('+belt.color.join(',')+',0.68)';
-      const w = context.measureText(belt.name).width;
-      context.fillText(belt.name,Math.max(5,Math.min(width-w-5,label.x-w/2)),label.y+13);
-    }
+
+    drawRegionLabel(belt.name,distance,axes,belt.kind==='asteroid'?'#e7b176':'#9dbde7',belt.kind==='asteroid'?-1:1);
   }
 }
 
@@ -529,18 +540,20 @@ function showStellarDepth(stars,label) {
 function syncMoons() {
   const list = forHost(selected.id);
   moonSelection = undefined;
+  moonCloseup = false;
   fillOptions(get('moon-select'),list.map(body=>[body.id,body.name]),list.length?'衛星を選択':'収録した衛星なし');
   get('moon-select').disabled = !list.length || getState(selected)?.active === false;
   get('moon-view').disabled = get('moon-select').disabled;
   get('moon-readout').textContent = list.length ? bodyName(selected.id)+' · 主要衛星 '+list.length+'個' : '';
 }
 
-function openMoonSystem() {
+function openMoonSystem(closeup=false) {
   if (!forHost(selected.id).length || getState(selected)?.active === false) return;
   setScene('solar');
   if (focus) toggleFocus();
   if (!moonSystem) savedView = {target,zoom};
   moonSystem = selected;
+  moonCloseup = closeup;
   zoom = 1;
   target = [0,0,0];
   update();
@@ -549,6 +562,7 @@ function openMoonSystem() {
 
 function closeMoonSystem() {
   moonSystem = undefined;
+  moonCloseup = false;
   syncMoons();
   ({target,zoom} = savedView);
 }
@@ -562,6 +576,13 @@ function moonVector(moon) {
 
 function drawMoonSystem(axes) {
   const host = moonSystem;
+  if (moonCloseup && moonSelection) {
+    if (globes) globes.draw([],axes,width,height,0);
+    if (!moonVector(moonSelection)) return;
+    const center=projectDisplay([0,0,0],axes,target,zoom,width,height,viewFrame);
+    drawRock(moonSelection.id,center.x,center.y,Math.min(width,viewFrame.height)*.24*zoom,moonSelection.id==='phobos'||moonSelection.id==='deimos');
+    return;
+  }
   const existing = forHost(host.id);
   const hostState = getState(host);
   const radius = hostState?.radius ?? observationalPhysical(host.id)?.radius ?? 1188.3;
@@ -654,6 +675,39 @@ function flatSphere({body,x,y,size,kind,axes}) {
   context.fill();
 }
 
+function drawRock(id,x,y,radius,irregular) {
+  if (!(radius>0)) return;
+  const seed=[...id].reduce((sum,c)=>Math.imul(sum,31)+c.charCodeAt(0),17);
+  const phase=seed*.001+yaw;
+  const sample=i=>.5+.5*Math.sin(seed+i*91.73+Math.sin(i*14.67)*93.17);
+  context.save();
+  context.beginPath();
+  for (let i=0;i<96;i++) {
+    const angle=i*TAU/96;
+    const shape=irregular ? .82+.11*Math.cos(2*angle+phase)+.06*Math.sin(3*angle-phase)+.04*Math.cos(5*angle+phase) : 1;
+    const px=x+radius*shape*Math.cos(angle), py=y+radius*shape*Math.sin(angle);
+    if (i===0) context.moveTo(px,py); else context.lineTo(px,py);
+  }
+  context.closePath();
+  context.clip();
+  const shade=context.createRadialGradient(x-radius*.39,y-radius*.3,0,x,y,radius*1.08);
+  shade.addColorStop(0,irregular?'#cbb7a4':'#d6d4ca');
+  shade.addColorStop(.56,irregular?'#7e746a':'#9c9a91');
+  shade.addColorStop(1,'#211f21');
+  context.fillStyle=shade;
+  context.fillRect(x-radius*1.04,y-radius*1.04,radius*2.08,radius*2.08);
+  for (let i=0;i<46;i++) {
+    const angle=sample(i*3)*TAU+yaw, d=Math.sqrt(sample(i*3+1))*.91*radius;
+    const px=x+d*Math.cos(angle), py=y+d*Math.sin(angle);
+    const crater=radius*(.012+sample(i*3+2)**2*.095);
+    context.fillStyle='#24232853';
+    context.beginPath();context.arc(px,py,crater,0,TAU);context.fill();
+    context.strokeStyle='#d7caba67';context.lineWidth=Math.max(.55,crater*.16);
+    context.beginPath();context.arc(px,py,crater,.2,2.3);context.stroke();
+  }
+  context.restore();
+}
+
 function drawLabel({body, x, y, size, name}) {
   if (body === selected) {
     context.strokeStyle = body.color;
@@ -701,7 +755,9 @@ function draw() {
   if (!width || !height || !orbits) return;
   followTarget();
   const axes = camera(yaw,elevation);
-  const headerHeight = get('top-controls').offsetHeight;
+  const nav=get('scene-modes');
+  const headerHeight=(nav.offsetTop ?? 0)+nav.offsetHeight
+    +(get('events-panel').hidden ? 0 : (get('events-panel').querySelector?.('summary')?.offsetHeight ?? 35)+8);
   get('body-hud').style.setProperty('--top-controls-height',headerHeight+'px');
   viewFrame = sceneFrame(width,height,headerHeight+8,wideScreen?.matches ? 58 : get('sheet-header').offsetHeight+68);
   solarView = solarCamera(zoom,width,height,viewFrame,focus || moonSystem ? [0,0] : solarOffset);
@@ -725,6 +781,10 @@ function draw() {
   }
   if (!focus) {
     if (get('belts-visible').checked) drawBelts(axes);
+    if (zoom<=4) {
+      drawRegionLabel('太陽系・惑星',16,axes,'#94d6df',1,-20);
+      if (get('small-visible').checked) drawRegionLabel('太陽系外縁天体',49,axes,'#ceb3ed',-1,33);
+    }
     const tracked = get('small-visible').checked ? [...planets,...smallBodies] : planets;
     for (const body of tracked) {
       const path = trails.get(body.id);
@@ -804,6 +864,7 @@ function draw() {
       context.beginPath();context.arc(x,y,size,0,TAU);context.fill();
     } else if (body === sun && kind !== 'black-hole') solarGlow(x,y,size,['neutron-star','white-dwarf'].includes(kind));
     if (!marker && kind === 'black-hole') drawBlackHole(effects,mark,elevation,experiment.events.some(event => event.type === 'capture'));
+    else if (!marker && body.group==='asteroid') drawRock(body.id,x,y,size,true);
     else if (!marker && !globes) flatSphere(mark);
     if (focus || x < 0 || y < 0 || x > width || y > height) continue;
     visible.push(mark);
@@ -818,7 +879,7 @@ function draw() {
     drawTransient(effects,flashes,projection,compactMotion,performance.now());
   }
   if (globes) {
-    const spheres = marks.filter(mark=>!mark.marker && mark.kind !== 'black-hole');
+    const spheres = marks.filter(mark=>!mark.marker && mark.kind !== 'black-hole' && mark.body.group!=='asteroid');
     globes.draw(spheres,axes,width,height,((time/DAY)%17)/17*TAU);
   }
 }
@@ -1000,17 +1061,18 @@ function update() {
   get('moon-view').setAttribute('aria-pressed',String(Boolean(moonSystem)));
   get('moon-view').textContent = moonSystem ? '軌道に戻る' : '衛星系を見る';
   get('exit-focus').hidden = !focus && !moonSystem;
+  get('exit-focus').textContent = moonCloseup ? '衛星系に戻る' : '全体に戻る';
   for (const name of ['solar','earth','stars','sky']) get('view-'+name).setAttribute('aria-pressed',String(name===viewMode));
   get('view-earth').disabled = !bodyVector(earth) && Boolean(experiment);
   get('center-body').disabled = viewMode !== 'solar' || getState(selected)?.active === false;
   const quick = viewMode === 'solar' || viewMode === 'earth';
   get('quick-zoom').hidden = !quick;
-  get('quick-zoom-row').hidden = viewMode !== 'solar' || focus || Boolean(moonSystem);
+  get('quick-zoom-row').hidden = viewMode !== 'solar';
   sky.toggleAttribute('data-quick',quick);
   get('scale-note').textContent = viewMode === 'earth' ? (bodyVector(earth) ? '地球中心から見た空 · J2000' : '地球が消滅したため視点を使用できません')
     : viewMode === 'stars' ? '恒星空間 · J2000 · 光年'
     : viewMode === 'sky' ? '太陽から見た方向 · J2000'
-    : moonSystem ? moonSystem.name+' · 衛星系（平均軌道）'
+    : moonSystem ? (moonCloseup && moonSelection ? moonSelection.name+' · 表面の模式拡大' : moonSystem.name+' · 衛星系')
     : focus ? bodyName(selected.id)+' · 拡大表示'
     : tracking ? bodyName(tracking.body.id)+'を追尾中'
     : experiment ? '重力実験 · 距離比を維持' : '太陽系 · 距離比を維持';
@@ -1030,6 +1092,7 @@ function update() {
   draw();
   details(orbits.get(selected.id));
   if (get('processing').open) updateProcessing();
+  updateEnvironment();
 }
 
 function rotate(dx, dy) {
@@ -1157,6 +1220,10 @@ function eventLabels(event) {
     ? '接触速度 '+event.speedKm.toFixed(2)+' km/s · 衝突角 '+event.angle.toFixed(1)+'°'
     : '';
   switch (event.type) {
+    case 'moon-impact': return [moonById.get(event.subject).name+'が'+bodyName(event.target)+'に接触・消滅',
+      '重力実験で衛星の追跡を終了しました。'];
+    case 'belt-impact': return ['小惑星帯 · '+event.count+'粒子が'+bodyName(event.target)+'に接触・消滅',
+      '小惑星帯を代表する粒子の接触を集計しました。'];
     case 'stellar-stage': return [
       before+' → '+after,
       event.kind === 'red-dwarf' ? '変更した質量で赤色矮星に分類されました。'
@@ -1190,6 +1257,51 @@ function chooseEvent(event,detail) {
   get('replay-impact').hidden = !canReplay;
 }
 
+function eventGroups(event) {
+  if (event.type==='moon-impact') return ['moon'];
+  if (event.type==='belt-impact') return ['small'];
+  const ids=[event.subject,event.target,event.removed,event.survivor,...(event.participants ?? []).map(body=>body.id)];
+  const types=[];
+  if (ids.includes('sun') || ['stellar-stage','supernova','envelope','collapse'].includes(event.type)) types.push('star');
+  if (ids.some(id=>planets.some(body=>body.id===id))) types.push('planet');
+  return types;
+}
+
+function updateEventFilter() {
+  const filter=get('event-filter').value || 'all';
+  let matches=0;
+  for (const {item,groups} of eventRows) {
+    item.hidden=filter!=='all' && !groups.includes(filter);
+    if (!item.hidden) matches++;
+  }
+  get('no-events').hidden=matches>0;
+}
+
+get('event-filter').addEventListener('change',()=>{
+  get('event-detail').hidden=true;
+  get('replay-impact').hidden=true;
+  updateEventFilter();
+});
+
+function collectTracerImpacts() {
+  const tracers=experiment.tracers;
+  if (!tracers) return;
+  for (const [id,tracer] of tracers.moons) {
+    if (!tracer.hit || tracer.reported) continue;
+    tracer.reported=true;
+    experiment.events.push({type:'moon-impact',subject:id,target:tracer.hit,at:experiment.elapsed});
+  }
+  const counts = new Map();
+  for (const tracer of tracers.belt) {
+    if (!tracer.hit || tracer.reported) continue;
+    tracer.reported=true;
+    counts.set(tracer.hit,(counts.get(tracer.hit) ?? 0)+1);
+  }
+  for (const [target,count] of counts) {
+    experiment.events.push({type:'belt-impact',target,count,at:experiment.elapsed});
+  }
+}
+
 function recordEvents(since) {
   if (experiment.events.length === since) return;
   for (const event of experiment.events.slice(since)) {
@@ -1205,7 +1317,11 @@ function recordEvents(since) {
     button.append(stamp,title);
     button.addEventListener('click',()=>chooseEvent(event,detail));
     item.append(button);
+    const groups=eventGroups(event);
+    eventRows.unshift({item,groups});
     get('impact-list').prepend(item);
+    get('events-panel').hidden=false;
+    if (eventRows.length>180) eventRows.pop().item.remove();
     get('impact-list').hidden = false;
     fieldValue('impact-note',title);
     get('impact-note').hidden = false;
@@ -1227,6 +1343,7 @@ function recordEvents(since) {
     if (moonSystem) closeMoonSystem();
     syncMoons();
   }
+  updateEventFilter();
   syncProperties();
   animateImpacts();
 }
@@ -1241,6 +1358,10 @@ function resetEffects() {
   get('replay-impact').hidden = true;
   get('event-detail').hidden = true;
   get('impact-list').replaceChildren();
+  eventRows.length=0;
+  get('events-panel').open=false;
+  get('events-panel').hidden=true;
+  get('event-filter').value='all';
   get('impact-list').hidden = true;
   get('impact-note').hidden = true;
   for (const button of controls.values()) button.removeAttribute('data-merged');
@@ -1287,6 +1408,39 @@ get('measure-ping').addEventListener('click',async()=>{
   }
 });
 
+function updateEnvironment() {
+  fieldValue('environment-state','適用中 '+environment.temperature+' K · '+environment.density+' kg/m³');
+  const center=bodyVector(sun);
+  const primary=moonSystem && moonSelection ? bodyVector(moonSystem) : null;
+  const selectedPosition=moonSystem && moonSelection
+    ? primary && moonVector(moonSelection)?.map((x,i)=>x/AU_KM+primary[i])
+    : bodyVector(selected);
+  const distance=selectedPosition && center ? Math.hypot(...selectedPosition.map((x,i)=>x-center[i])) : 0;
+  const temperature=equilibriumTemperature(environment.temperature,distance,getState(sun)?.kind!=='black-hole');
+  const name=moonSystem && moonSelection ? moonSelection.name : bodyName(selected.id);
+  fieldValue('environment-equilibrium',temperature!==null
+    ? name+'の推定平衡温度 '+temperature.toFixed(1)+' K'
+    : '推定平衡温度 —（中心星または位置データなし）');
+}
+
+get('environment-form').addEventListener('submit',event=>{
+  event.preventDefault();
+  const temperature=get('environment-temperature').valueAsNumber;
+  const density=get('environment-density').valueAsNumber;
+  if (!validEnvironment(temperature,density)) return;
+  setRunning(false);
+  environment={temperature,density};
+  // Thermal readouts are also available in standard mode. Only drag needs integration.
+  if (density || experiment) {
+    experiment ??= startExperiment(bodies,time);
+    experiment.tracers ??= initializeTracers(experiment,AU_KM);
+    experiment.environment=environment;
+    syncProperties();
+    samplePaths(true);
+  }
+  update();
+});
+
 function evolve(days) {
   if (!experiment) {
     time = clamp(time+days*DAY);
@@ -1298,6 +1452,7 @@ function evolve(days) {
   physicsMs = performance.now()-started;
   time = experiment.time+experiment.elapsed*DAY;
   samplePaths();
+  collectTracerImpacts();
   recordEvents(since);
   return elapsed;
 }
@@ -1360,14 +1515,15 @@ get('center-body').addEventListener('click',()=>{
   if (!wideScreen?.matches) setSheet(false);
   update();
 });
-function chooseMoon(moon) {
+function chooseMoon(moon,closeup=false) {
   const host=bodies.find(body=>body.id===moon.host) ?? extraBodies.get(moon.host);
   if (!host || getState(host)?.active===false) return;
   selectBody(host);
   moonSelection=moon;
   get('all-moons').value=moon.id;
   get('moon-select').value=moon.id;
-  openMoonSystem();
+  if (closeup) quickBody.value=moon.id;
+  openMoonSystem(closeup);
 }
 
 function chooseProbe(probe) {
@@ -1400,17 +1556,19 @@ get('probe-select').addEventListener('change',event=>{
 get('zoom-body').addEventListener('click',()=>{
   const id=quickBody.value;
   const moon=moonById.get(id), probe=probeById.get(id);
-  if (moon) {chooseMoon(moon);return;}
+  if (moon) {chooseMoon(moon,true);return;}
   if (probe) {chooseProbe(probe);return;}
   const body = bodies.find(entry=>entry.id===id) ?? extraBodies.get(id);
   if (!body) return;
+  if (moonSystem) closeMoonSystem();
+  if (focus) toggleFocus();
   const vector = bodyVector(body);
   if (!vector) return;
   const radius = getState(body)?.radius ?? observationalPhysical(body.id)?.radius;
   get('small-visible').checked ||= Boolean(body.group);
   selectBody(body);
-  if (!radius) {
-    toggleFocus();
+  if (body.group==='asteroid' || !radius) {
+    if (!focus) toggleFocus();
     return;
   }
   const anchor = solarPoint(vector);
@@ -1522,6 +1680,7 @@ get('properties').addEventListener('submit', event => {
   if (selected.group) return;
   setScene('solar');
   const state = experiment ?? startExperiment(bodies,time);
+  state.environment=environment;
   if (!state.tracers) state.tracers = initializeTracers(state,AU_KM);
   const values = {
     mass:get('mass').valueAsNumber*(selected === sun ? physical.sun.mass : 1),
@@ -1548,6 +1707,7 @@ get('late-age').addEventListener('click',() => {
 });
 get('replay-impact').addEventListener('click',()=>{
   if (!replayEvent) return;
+  get('events-panel').open=false;
   setScene('solar');
   setRunning(false);
   if (moonSystem) closeMoonSystem();
@@ -1570,6 +1730,9 @@ get('reset-experiment').addEventListener('click', () => {
   resetEffects();
   const referenceTime = clamp(time);
   experiment = undefined;
+  environment = DEFAULT_ENVIRONMENT;
+  get('environment-temperature').value=String(environment.temperature);
+  get('environment-density').value=String(environment.density);
   tracking = undefined;
   cachedTime = undefined;
   focus = false;
@@ -1592,12 +1755,18 @@ get('tilt').addEventListener('click', () => {
 });
 get('focus-body').addEventListener('click', () => {
   if (probeById.has(selected.id)) return;
+  if (moonSystem && moonSelection) {openMoonSystem(true);return;}
   if (moonSystem) closeMoonSystem();
   toggleFocus();
   if (!wideScreen?.matches) setSheet(false);
 });
 get('exit-focus').addEventListener('click', () => {
-  if (moonSystem) {
+  if (moonCloseup && moonSelection) {
+    moonCloseup=false;
+    zoom=1;
+    target=[0,0,0];
+    update();
+  } else if (moonSystem) {
     closeMoonSystem();
     update();
   } else toggleFocus();

@@ -1,3 +1,4 @@
+import {applyGasDrag} from './environment.mjs?v=thermo1';
 import {advanceTracers} from './tracers.mjs?v=environment1';
 import {DAY, MIN, MAX, elements, position} from './orbits.mjs';
 import {detectFlybys, evolveStar, schwarzschildRadius, startStellarClock, stellarMassChanged} from './phenomena.mjs?v=inspector1';
@@ -281,6 +282,12 @@ export function advance(state, days, stepLimit = 160) {
     const starts = state.tracers && new Map(active.map(body=>[body.id,[...body.p]]));
     const {vectors,step} = forces(active, state.blast && state.elapsed-state.blast.at<14 ? Math.min(.075,remaining) : remaining);
     for (const [j, body] of active.entries()) body.v = body.v.map((value,k) => value + vectors[j][k]*step*.5);
+    const density=state.environment?.density;
+    if (density) {
+      const center=active.find(body=>body.id==='sun');
+      const gasVelocity=center?.v ?? [0,0,0];
+      for (const body of active) if (body!==center) applyGasDrag(body,gasVelocity,density,step);
+    }
     drift(state, active, step);
     const survivors = active.filter(body => body.active);
     const after = forces(survivors, step).vectors;

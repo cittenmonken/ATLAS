@@ -357,3 +357,22 @@ button:disabled, input:disabled { opacity: .62; cursor: default; }
   .sheet .inspector { grid-template-columns: 1fr; gap: 12px; }
   .scene-caption, .quick-zoom { bottom: max(16px,env(safe-area-inset-bottom)); }
 }
+
+#environment-form { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+#environment-form input { width: 100%; }
+#environment-form button { grid-column: 1 / -1; justify-self: start; }
+.event-panel {
+  pointer-events: auto;
+  width: min(450px,calc(100% - 26px));
+  margin: 4px max(13px,env(safe-area-inset-left));
+  border: 1px solid #536174;
+  border-radius: 10px;
+  background: #101c2bee;
+  color: #e5edf8;
+  font-size: 12px;
+}
+.event-panel summary { padding: 8px 10px; cursor: pointer; overflow-wrap: anywhere; }
+#impact-note { color: #ffcd9d; }
+.event-panel-content { padding: 0 10px 10px; max-height: min(46vh,350px); overflow: auto; }
+.event-panel-content .field select { width: 100%; }
+.event-panel #impact-list { max-height: 150px; }

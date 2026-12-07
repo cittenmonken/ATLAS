@@ -7,8 +7,8 @@
   <meta name="description" content="太陽系を探索する、千葉工業大学 文化会 天文研究部の軌道シミュレーター。">
   <title>ATLAS | 3D太陽系シミュレーター</title>
   <link rel="icon" href="./favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="./style.css?v=aligned1">
-  <script type="module" src="./atlas.mjs?v=aligned1"></script>
+  <link rel="stylesheet" href="./style.css?v=thermo1">
+  <script type="module" src="./atlas.mjs?v=thermo1"></script>
 </head>
 <body>
 <div id="viewport">
@@ -23,6 +23,24 @@
     <button type="button" id="view-stars" aria-pressed="false">恒星空間</button>
     <button type="button" id="view-sky" aria-pressed="false">星空・星座</button>
   </nav>
+  <details class="event-panel" id="events-panel" hidden>
+    <summary><span id="impact-note" aria-live="polite" hidden></span></summary>
+    <div class="event-panel-content">
+      <label class="field">現象を絞り込む
+        <select id="event-filter">
+          <option value="all">すべての天体</option>
+          <option value="planet">惑星</option>
+          <option value="star">恒星</option>
+          <option value="moon">衛星</option>
+          <option value="small">小惑星帯</option>
+        </select>
+      </label>
+      <p id="no-events" hidden>この種類の現象はまだありません。</p>
+      <ol id="impact-list" aria-label="現象の記録" hidden></ol>
+      <p id="event-detail" class="physical-readout" hidden></p>
+      <button type="button" id="replay-impact" hidden>この現象をリプレイ</button>
+    </div>
+  </details>
   </div>
   <main>
     <div id="sky" class="sky" tabindex="0" role="region" aria-label="太陽系3Dビュー。ドラッグまたは矢印キーで回転し、2本指で移動します。">
@@ -34,7 +52,6 @@
         <p id="scale-note">太陽系 · 距離比を実寸表示</p>
         <p id="distance-scale" class="distance-scale"><span id="distance-line" aria-hidden="true"></span><span id="distance-number"></span></p>
         <p id="star-scene-note" hidden></p>
-        <p id="impact-note" aria-live="polite" hidden></p>
       </div>
       <aside class="body-hud" id="body-hud" aria-label="選択した天体の情報" hidden>
         <div class="hud-heading"><strong id="hud-name"></strong><button type="button" id="hide-hud" aria-label="天体情報を非表示">×</button></div>
@@ -155,9 +172,18 @@
             <p class="experiment-help">年齢だけを変更し、軌道は現在の状態から計算します。</p>
           </div>
           <p class="experiment-result" id="experiment-result" role="status"></p>
-          <button type="button" id="replay-impact" hidden>最後の現象をリプレイ</button>
-          <ol id="impact-list" aria-label="現象の記録" hidden></ol>
-          <p id="event-detail" class="physical-readout" hidden></p>
+        </details>
+        <details class="model" id="environment">
+          <summary>環境</summary>
+          <form id="environment-form">
+            <label class="field">背景温度（K）<input id="environment-temperature" type="number" min="0" max="3000" step="any" value="2.725" required></label>
+            <label class="field">ガスの質量密度（kg/m³）<input id="environment-density" type="number" min="0" max="0.001" step="any" value="0" required></label>
+            <button type="submit">環境を適用</button>
+          </form>
+          <p id="environment-state" role="status"></p>
+          <p id="environment-equilibrium"></p>
+          <p>背景温度は標準の太陽光を含めた推定平衡温度に反映します。密度が高いほど、時間を進めたときに惑星の軌道はガス抵抗の影響を受けます。</p>
+          <p>一様なガスと黒体を仮定したモデルです。大気・融解・蒸発・ガス自体の重力は計算しません。温度表示に使う太陽光の強さは標準値です。</p>
         </details>
         <details class="model" id="processing">
           <summary>計算モデルと処理</summary>
