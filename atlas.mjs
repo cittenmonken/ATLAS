@@ -1,7 +1,7 @@
 import {DAY, JST, MIN, MAX, TAU, planets, elements, orbitPoint, position} from './orbits.mjs';
 
-import {AU_PER_LIGHT_YEAR,camera,DEFAULT_ELEVATION,DEFAULT_YAW,MAX_ZOOM,SOLAR_UNIT_AU,STELLAR_UNIT_LY,TOP_ELEVATION,
-  dot,panTarget,pixelsPerUnit,projectDisplay,scaleBar,sceneFrame,skyProjection,solarPoint,stellarPoint} from './space.mjs?v=realspace1';
+import {AU_PER_LIGHT_YEAR,camera,DEFAULT_ELEVATION,DEFAULT_YAW,MAX_SOLAR_ZOOM,MAX_ZOOM,SOLAR_UNIT_AU,STELLAR_UNIT_LY,TOP_ELEVATION,
+  clipSegment,dot,fitRadiusZoom,panTarget,pixelsPerUnit,projectDisplay,scaleBar,sceneFrame,skyProjection,solarPoint,stellarPoint} from './space.mjs?v=zoom1';
 import {nearbyStars} from './nearby-stars.mjs?v=realspace1';
 import {createGlobes} from './globes.mjs?v=catalog1';
 import {constellations,eclipticDirection,LIGHT_YEARS_PER_PC,stars as catalogStars,stellarPosition} from './zodiac.mjs?v=catalog1';
@@ -40,6 +40,7 @@ let moonSystem;
 let moonSelection;
 let lastImpact;
 let target = [0,0,0];
+let tracking;
 let experiment;
 let savedView;
 let trails = new Map();
@@ -86,6 +87,8 @@ function fillOptions(select,options,placeholder) {
 }
 
 fillOptions(get('constellation-select'),skyFigures.slice().sort((a,b)=>a.name.localeCompare(b.name,'ja')).map(group=>[group.id,group.name]),'星座を選択');
+fillOptions(get('quick-body'),bodies.map(body=>[body.id,body.name]),'天体');
+get('quick-body').value = selected.id;
 const groupNames = {dwarf:'準惑星',outer:'外縁天体',asteroid:'小惑星'};
 fillOptions(get('small-select'),smallBodies.slice().sort((a,b)=>a.group.localeCompare(b.group)).map(body=>[body.id,groupNames[body.group]+' · '+body.name]),'天体を選択');
 
@@ -119,6 +122,7 @@ function setStatus(message = '') {
 function selectBody(body) {
   if (moonSystem && moonSystem !== body) closeMoonSystem();
   selected = body;
+  if (bodies.includes(body)) get('quick-body').value = body.id;
   if (body.group) get('small-select').value = body.id;
   else get('small-select').value = '';
   syncMoons();
@@ -136,19 +140,23 @@ function project(vector, axes, origin = target) {
   return projectDisplay(solarPoint(vector),axes,origin,zoom,width,height,viewFrame);
 }
 
-function drawPath(points, axes, color, lineWidth, skyDirection = false) {
+function drawPath(points,axes,color,lineWidth) {
   context.beginPath();
-  let previous = false;
+  let previous;
+  let lastEnd;
   const origin = target;
   for (const vector of points) {
-    const mark = skyDirection
-      ? projectDisplay(vector, axes, origin, zoom, width, height)
-      : project(vector, axes, origin);
-    if (mark.visible) {
-      if (previous) context.lineTo(mark.x, mark.y);
-      else context.moveTo(mark.x, mark.y);
+    const mark = project(vector,axes,origin);
+    if (previous) {
+      const segment = clipSegment(previous,mark,width,height);
+      if (segment) {
+        const [x0,y0,x1,y1] = segment;
+        if (!lastEnd || lastEnd.x !== x0 || lastEnd.y !== y0) context.moveTo(x0,y0);
+        context.lineTo(x1,y1);
+        lastEnd = {x:x1,y:y1};
+      } else lastEnd = undefined;
     }
-    previous = mark.visible;
+    previous = mark;
   }
   context.strokeStyle = color;
   context.lineWidth = lineWidth;
@@ -235,6 +243,7 @@ function setScene(next) {
   }
   savedScenes.set(viewMode,{target,zoom,yaw,elevation});
   viewMode = next;
+  tracking = undefined;
   const saved = savedScenes.get(next);
   ({target,zoom,yaw,elevation} = saved ?? {
     target:[0,0,0],zoom:1,yaw:DEFAULT_YAW,elevation:next === 'sky' ? .22 : DEFAULT_ELEVATION
@@ -479,8 +488,27 @@ function drawLabel({body, x, y, size, name}) {
   context.fillText(name, labelX, y + 4);
 }
 
+function bodyVector(body) {
+  const custom = getState(body);
+  if (custom?.active === false) return undefined;
+  return custom?.p ?? (body === sun ? [0,0,0] : orbits?.get(body.id)?.position);
+}
+
+function followTarget() {
+  if (!tracking || focus || moonSystem || viewMode !== 'solar') return;
+  const vector = bodyVector(tracking.body);
+  if (!vector) {
+    tracking = undefined;
+    return;
+  }
+  const anchor = solarPoint(vector);
+  target = target.map((value,i)=>value+anchor[i]-tracking.anchor[i]);
+  tracking.anchor = anchor;
+}
+
 function draw() {
   if (!width || !height || !orbits) return;
+  followTarget();
   const axes = camera(yaw,elevation);
   viewFrame = sceneFrame(width,height,get('top-controls').offsetHeight+8,get('sheet-header').offsetHeight+68);
   syncDistanceRuler();
@@ -645,11 +673,15 @@ function update() {
   get('exit-focus').hidden = !focus && !moonSystem;
   for (const name of ['solar','stars','sky']) get('view-'+name).setAttribute('aria-pressed',String(name===viewMode));
   get('center-body').disabled = viewMode !== 'solar' || getState(selected)?.active === false;
+  const quick = viewMode === 'solar' && !focus && !moonSystem;
+  get('quick-zoom').hidden = !quick;
+  sky.toggleAttribute('data-quick',quick);
   get('scale-note').textContent = viewMode === 'stars' ? '恒星空間 · J2000 · 光年'
     : viewMode === 'sky' ? '太陽から見た方向 · J2000'
     : moonSystem ? moonSystem.name+' · 衛星系（平均軌道）'
     : focus ? bodyName(selected.id)+' · 拡大表示'
-    : experiment ? '重力実験 · 距離比を実寸表示' : '太陽系 · 距離比を実寸表示';
+    : tracking ? bodyName(tracking.body.id)+'を追尾中'
+    : experiment ? '重力実験 · 距離比を維持' : '太陽系 · 距離比を維持';
   updateZoom();
   updateStellarReadout();
   if (time !== cachedTime && !experiment) {
@@ -707,7 +739,8 @@ function pan(dx,dy) {
 function zoomAt(value,x=viewFrame?.cx ?? width/2,y=viewFrame?.cy ?? height/2) {
   const previous = zoom;
   const min = viewMode === 'stars' ? .002 : .6;
-  zoom = Math.max(min,Math.min(focus || viewMode === 'sky' ? 10 : MAX_ZOOM,value));
+  const max = focus || viewMode === 'sky' ? 10 : viewMode === 'solar' && !moonSystem ? MAX_SOLAR_ZOOM : MAX_ZOOM;
+  zoom = Math.max(min,Math.min(max,value));
   if (zoom !== previous && viewMode !== 'sky') {
     pan((x-(viewFrame?.cx ?? width/2))*(1-zoom/previous),(y-(viewFrame?.cy ?? height/2))*(1-zoom/previous));
   }
@@ -898,8 +931,23 @@ get('center-body').addEventListener('click',()=>{
   if (focus) toggleFocus();
   const vector = getState(selected)?.p ?? (selected === sun ? [0,0,0] : orbits.get(selected.id)?.position);
   if (!vector) return;
+  tracking = undefined;
   target = solarPoint(vector);
   setSheet(false);
+  update();
+});
+get('zoom-body').addEventListener('click',()=>{
+  const body = bodies.find(entry=>entry.id===get('quick-body').value);
+  if (!body) return;
+  const vector = bodyVector(body);
+  if (!vector) return;
+  const radius = getState(body)?.radius ?? physical[body.id].radius;
+  selectBody(body);
+  const anchor = solarPoint(vector);
+  tracking = {body,anchor};
+  target = anchor;
+  const fraction = rings[body.id] ? (body.id === 'saturn' ? .15 : .105) : .225;
+  zoom = fitRadiusZoom(radius/AU_KM,fraction);
   update();
 });
 get('catalog-jump').addEventListener('click',()=>{
@@ -960,6 +1008,7 @@ get('small-select').addEventListener('change',event=>{
   get('small-visible').checked = true;
   selectBody(body);
   if (!experiment) {
+    tracking = undefined;
     target = solarPoint(orbits.get(body.id).position);
     zoom = Math.max(1,zoom);
     update();
@@ -1017,6 +1066,7 @@ get('replay-impact').addEventListener('click',()=>{
   setRunning(false);
   if (moonSystem) closeMoonSystem();
   if (focus) toggleFocus();
+  tracking = undefined;
   target = solarPoint(lastImpact.place);
   zoom = Math.max(9,zoom);
   flashes = [{...lastImpact,start:performance.now(),duration:3300,replay:true}];
@@ -1030,6 +1080,7 @@ get('reset-experiment').addEventListener('click', () => {
   resetEffects();
   const referenceTime = clamp(time);
   experiment = undefined;
+  tracking = undefined;
   cachedTime = undefined;
   focus = false;
   moonSystem = undefined;
@@ -1069,6 +1120,7 @@ get('reset-zoom').addEventListener('click', () => {
     get('star-scene-note').textContent = 'プロキシマ・ケンタウリまで約 '+nearest.toFixed(3)+' 光年';
     get('star-scene-note').hidden = false;
   }
+  tracking = undefined;
   zoom = 1;
   target = [0,0,0];
   yaw = DEFAULT_YAW;
@@ -1107,7 +1159,7 @@ get('date').addEventListener('focus', () => {
 const pointers = new Map();
 let moved = false;
 sky.addEventListener('pointerdown', event => {
-  if (event.target.closest('button') || event.button !== 0) return;
+  if (event.target.closest('button,select,label') || event.button !== 0) return;
   sky.setPointerCapture(event.pointerId);
   pointers.set(event.pointerId, {x:event.clientX, y:event.clientY});
   if (pointers.size === 1) moved = false;

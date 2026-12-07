@@ -2,6 +2,7 @@ export const DEFAULT_YAW = -0.42;
 export const DEFAULT_ELEVATION = 0.96;
 export const TOP_ELEVATION = Math.PI / 2;
 export const MAX_ZOOM = 200;
+export const MAX_SOLAR_ZOOM = 2_000_000;
 export const SOLAR_UNIT_AU = 60;
 export const STELLAR_UNIT_LY = 20;
 export const AU_PER_LIGHT_YEAR = 63241.077;
@@ -59,4 +60,29 @@ export function scaleBar(unitsPerPixel,wanted=68) {
   const tick = [1,2,5].filter(value=>value*decade<=units).at(-1)??1;
   const length = tick*decade;
   return {length,pixels:length/unitsPerPixel};
+}
+
+export function fitRadiusZoom(radiusAu,fraction) {
+  return Math.max(1,Math.min(MAX_SOLAR_ZOOM,fraction*SOLAR_UNIT_AU/(.43*radiusAu)));
+}
+
+export function clipSegment(a,b,width,height) {
+  if (Math.max(a.x,b.x)<0 || Math.min(a.x,b.x)>width
+    || Math.max(a.y,b.y)<0 || Math.min(a.y,b.y)>height) return null;
+  if (a.x>=0 && a.x<=width && b.x>=0 && b.x<=width && a.y>=0 && a.y<=height && b.y>=0 && b.y<=height) {
+    return [a.x,a.y,b.x,b.y];
+  }
+  const dx = b.x-a.x, dy = b.y-a.y;
+  let enter = 0, leave = 1;
+  for (const [delta,margin] of [[-dx,a.x],[dx,width-a.x],[-dy,a.y],[dy,height-a.y]]) {
+    if (delta === 0) {
+      if (margin < 0) return null;
+      continue;
+    }
+    const edge = margin/delta;
+    if (delta < 0) enter = Math.max(enter,edge);
+    else leave = Math.min(leave,edge);
+    if (enter > leave) return null;
+  }
+  return [a.x+enter*dx,a.y+enter*dy,a.x+leave*dx,a.y+leave*dy];
 }

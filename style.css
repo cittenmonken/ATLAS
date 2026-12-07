@@ -266,3 +266,25 @@ button:disabled, input:disabled { opacity: .62; cursor: default; }
 .catalog-checks label { display: inline-flex; gap: 6px; align-items: center; }
 .catalog-checks input { min-height: auto; width: 17px; height: 17px; accent-color: var(--accent); }
 #replay-impact { min-height: 40px; margin: 5px 0; font-size: 12px; }
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.quick-zoom {
+  position: absolute;
+  right: max(12px,env(safe-area-inset-right));
+  bottom: calc(72px + env(safe-area-inset-bottom));
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  touch-action: manipulation;
+}
+.quick-zoom select { width: 85px; padding-inline: 6px; font-size: 16px; }
+.quick-zoom button { padding-inline: 7px; font-size: 12px; white-space: nowrap; }
+.sky[data-quick] .scene-caption { max-width: calc(100% - 158px); }

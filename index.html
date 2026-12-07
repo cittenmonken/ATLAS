@@ -7,8 +7,8 @@
   <meta name="description" content="太陽系の惑星を探索する、千葉工業大学天文研究部の軌道シミュレーター。">
   <title>ATLAS | 3D太陽系シミュレーター</title>
   <link rel="icon" href="./favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="./style.css?v=realspace1">
-  <script type="module" src="./atlas.mjs?v=realspace1"></script>
+  <link rel="stylesheet" href="./style.css?v=zoom1">
+  <script type="module" src="./atlas.mjs?v=zoom1"></script>
 </head>
 <body>
 <div id="viewport">
@@ -34,6 +34,11 @@
         <p id="distance-scale" class="distance-scale"><span id="distance-line" aria-hidden="true"></span><span id="distance-number"></span></p>
         <p id="star-scene-note" hidden></p>
         <p id="impact-note" aria-live="polite" hidden></p>
+      </div>
+      <div class="quick-zoom" id="quick-zoom">
+        <label class="visually-hidden" for="quick-body">拡大する天体</label>
+        <select id="quick-body"></select>
+        <button type="button" id="zoom-body">拡大</button>
       </div>
       <button type="button" id="exit-focus" hidden>← 軌道に戻る</button>
     </div>
