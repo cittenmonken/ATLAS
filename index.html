@@ -7,8 +7,8 @@
   <meta name="description" content="太陽系を探索する、千葉工業大学 文化会 天文研究部の軌道シミュレーター。">
   <title>ATLAS | 3D太陽系シミュレーター</title>
   <link rel="icon" href="./favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="./style.css?v=overlay1">
-  <script type="module" src="./atlas.mjs?v=horizons1"></script>
+  <link rel="stylesheet" href="./style.css?v=playground1">
+  <script type="module" src="./atlas.mjs?v=playground1"></script>
 </head>
 <body>
 <div id="viewport">
@@ -49,6 +49,7 @@
       <canvas id="effects" aria-hidden="true"></canvas>
       <div class="scene-caption">
         <p id="camera-tip">1本指で回転 · 2本指で移動・拡大</p>
+        <div id="orbit-sketch-tools" hidden><p>開始地点からなぞって進行方向を指定</p><button type="button" id="orbit-sketch-cancel">入力に戻る</button></div>
         <p id="long-range-note" hidden>長期近似 · JPL Table 2</p>
         <p id="scale-note">太陽系 · 距離比を実寸表示</p>
         <p id="distance-scale" class="distance-scale"><span id="distance-line" aria-hidden="true"></span><span id="distance-number"></span></p>
@@ -82,6 +83,7 @@
     <button type="button" class="sheet-backdrop" id="sheet-backdrop" aria-label="設定を閉じる" tabindex="-1" hidden></button>
     <section class="sheet" id="sheet" aria-label="ATLASの操作と設定">
       <div class="sheet-header" id="sheet-header">
+        <button class="playground-launch" type="button" id="playground-open" aria-haspopup="dialog">宇宙遊泳</button>
         <button class="sheet-handle" type="button" id="sheet-handle" aria-expanded="false" aria-controls="sheet-content">
           <span class="grip" aria-hidden="true"></span>
           <span class="sheet-summary"><strong>操作・設定</strong><span id="sheet-date" aria-hidden="true"></span></span>
@@ -242,8 +244,8 @@
         </details>
         <details class="model" id="model">
           <summary>モデルなどの情報</summary>
-          <p>NASA/JPLの近似軌道要素（Table 1）を日付に合わせて更新し、ケプラー方程式を解いて太陽中心・J2000黄道座標を求めています。通常の対象期間は1800〜2050年です。確認後はTable 2の長期近似で3000年末まで進められます。地球は地球と月の共通重心で表現しています。</p>
-          <p>進行倍率×1は実時間1秒につきシミュレーション内の1日です。重力実験はJPL近似位置とそこから求めた速度で開始し、ニュートンの万有引力で発展させます。接触は3D距離と半径で判定し、接触角度・相対速度・重力結合エネルギーに応じて合体、破砕、かすめ衝突に分かれます。発光と衝撃波は模式表示で、破片は重力を受ける追跡点です。恒星の進化は質量と年齢による簡略モデルです。超新星の噴出物による力積とブラックホールの潮汐破壊は近似計算です。実験中の過去への移動は、標準の太陽系へ戻してから行えます。</p>
+          <p>主要8惑星の2025年初め〜2030年末付近は、NASA/JPL Horizonsから直接取得した太陽中心・J2000黄道の位置と速度を補間します。軌道線は接触軌道の近似です。収録外ではNASA/JPL近似軌道要素（Table 1）を使い、確認後はTable 2の長期近似で3000年末まで進められます。地球は地球と月の共通重心で表現しています。</p>
+          <p>進行倍率×1は実時間1秒につきシミュレーション内の1日です。重力実験は収録期間内ではHorizonsの位置と速度、それ以外ではJPL近似値で開始し、ニュートンの万有引力で発展させます。接触は3D距離と半径で判定し、接触角度・相対速度・重力結合エネルギーに応じて合体、破砕、かすめ衝突に分かれます。発光と衝撃波は模式表示で、破片は重力を受ける追跡点です。恒星の進化は質量と年齢による簡略モデルです。超新星の噴出物による力積とブラックホールの潮汐破壊は近似計算です。実験中の過去への移動は、標準の太陽系へ戻してから行えます。</p>
           <p>星座の線はd3-celestial、各星の距離はYale Bright Star Catalogueの座標とHipparcos年周視差を照合した値です。星座に一つの距離はありません。「太陽からの星空」は見える方向だけを描きます。「恒星空間」では距離が得られた星を、太陽を原点として光年単位で配置します。地球視点では観測地点・時刻から地平線と太陽高度を求め、昼・薄明・夜を描画します。大気と天の川の明るさは模式表現です。地形・天候・光害・大気差・歳差・光行差は含みません。恒星の固有運動と観測時の視差は反映していません。</p>
           <p>入力は日本時間の午前0時を基準とし、UTCからのユリウス日をTDBの近似として使用します。表示桁数は計算結果の精度を表しません。太陽系と背景の星座は同じカメラで投影します。星座線は遠方の星の方向を示します。画面上で半径が小さすぎる天体は目印の点で表します。拡大ビューは表面や輪を見るための表示です。衝突には実際の3D距離と半径を使います。</p>
           <p>標準表示では、小天体に二体軌道、衛星に平均軌道要素を使います。重力実験では、小惑星帯の代表粒子と主要惑星の収録衛星が、太陽と惑星から重力を受け、接触すると取り除かれます。粒子や衛星からの反作用と相互衝突は省略しています。個別収録の小天体、カイパーベルト、冥王星の衛星には標準軌道を使います。</p>
@@ -255,6 +257,31 @@
         </details>
       </div>
     </section>
+    <dialog class="simulation-dialog" id="playground-dialog" aria-labelledby="playground-title">
+      <h2 id="playground-title">宇宙遊泳</h2>
+      <form id="playground-form">
+        <div class="playground-fields">
+          <label class="field">名前<input id="custom-name" maxlength="28" value="オリジナル惑星" required></label>
+          <label class="field">外見<select id="custom-look"><option value="planet">惑星</option><option value="soccer">サッカーボール</option><option value="baseball">野球ボール</option></select></label>
+          <label class="field">質量（kg）<input id="custom-mass" type="number" step="any" min="1" max="1.8e32" value="5.972e24" required></label>
+          <label class="field">半径（km）<input id="custom-radius" type="number" step="any" min="0.001" max="6.75e9" value="6371" required></label>
+        </div>
+        <fieldset><legend>初期位置（au）</legend><div class="playground-vector">
+          <label class="field">X<input id="custom-x" type="number" step="any" value="1.5" required></label>
+          <label class="field">Y<input id="custom-y" type="number" step="any" value="0" required></label>
+          <label class="field">Z<input id="custom-z" type="number" step="any" value="0" required></label>
+        </div></fieldset>
+        <fieldset><legend>初速度（km/s）</legend><div class="playground-vector">
+          <label class="field">Vx<input id="custom-vx" type="number" step="any" value="0" required></label>
+          <label class="field">Vy<input id="custom-vy" type="number" step="any" value="24" required></label>
+          <label class="field">Vz<input id="custom-vz" type="number" step="any" value="0" required></label>
+        </div></fieldset>
+        <button type="button" id="custom-sketch">画面で初期軌道を描く</button>
+        <p>描いた線の始点と向きから初期条件を設定します。初速の大きさは入力欄の値を使い、その後は重力や衝突で軌道が変わります。</p>
+        <p id="custom-status" role="status"></p>
+        <div class="playground-actions"><button type="button" id="custom-close">閉じる</button><button type="submit">天体を配置</button></div>
+      </form>
+    </dialog>
     <dialog class="simulation-dialog" id="long-range-dialog" aria-labelledby="long-range-title" aria-describedby="long-range-description">
       <h2 id="long-range-title">標準モデルの上限に達しました</h2>
       <p id="long-range-description">標準モデルは2050年末までです。2051年以降は惑星の位置の誤差が大きくなる可能性があります。長期近似で3000年末まで計算を続けますか？</p>

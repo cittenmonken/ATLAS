@@ -19,7 +19,7 @@ export function modelIssue(state) {
   if (!Number.isFinite(state.elapsed) || Math.abs(state.time+state.elapsed*86400000)>8.64e15 ||
       state.bodies.some(body=>!body.p.every(Number.isFinite) || !body.v.every(Number.isFinite)
         || !Number.isFinite(body.mass) || !Number.isFinite(body.radius))) return 'non-finite';
-  if (usesCustomGravity(constants)) {
+  if (usesCustomGravity(constants) || state.bodies.some(body=>body.active && body.custom)) {
     const center=state.bodies[0].v;
     const maxSpeed=.3*constants.lightSpeed*86400/AU_METERS;
     if (state.bodies.some(body=>body.active && Math.hypot(...body.v.map((value,i)=>value-center[i]))>=maxSpeed)

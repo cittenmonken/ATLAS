@@ -140,7 +140,8 @@ button[aria-pressed="true"] { border-color: #6faecf; background: #1b3953; color:
 }
 .sheet[data-open] { max-height: max(var(--peek), min(84%, 750px)); }
 .sheet[data-dragging] { transition: none; }
-.sheet-header { position: relative; flex: none; }
+.sheet-header { position: relative; flex: none; display: grid; grid-template-columns: auto minmax(0,1fr); }
+.playground-launch { align-self: center; margin: 4px 0 4px max(8px,env(safe-area-inset-left)); white-space: nowrap; min-height: 40px; }
 .sheet-handle, .sheet-handle:hover {
   display: block;
   position: relative;
@@ -344,7 +345,7 @@ button:disabled, input:disabled { opacity: .62; cursor: default; }
     top: 0;
     bottom: auto;
     right: 0;
-    width: 138px;
+    width: 224px;
     min-height: 58px;
     max-height: 58px;
     border: 1px solid #324661;
@@ -396,6 +397,20 @@ button:disabled, input:disabled { opacity: .62; cursor: default; }
 .simulation-dialog::backdrop { background: #000a; }
 .simulation-dialog h2 { margin: 0; font-size: 18px; }
 .simulation-dialog p { font-size: 14px; }
+#playground-dialog { width: min(480px,calc(100vw - 32px)); }
+.playground-fields, .playground-vector { display: grid; gap: 8px; grid-template-columns: repeat(2,minmax(0,1fr)); }
+.playground-vector { grid-template-columns: repeat(3,minmax(0,1fr)); }
+#playground-form input, #playground-form select { width: 100%; min-width: 0; }
+#playground-form fieldset { min-width: 0; margin: 10px 0; border: 1px solid var(--stroke); border-radius: 8px; }
+.playground-actions { display: flex; gap: 8px; justify-content: end; }
+#custom-status:empty { display: none; }
+#custom-status { color: #ffcf86; }
+#orbit-sketch-tools { pointer-events: auto; background: #12243a; padding: 8px; border-radius: 8px; }
+#orbit-sketch-tools button { min-height: 36px; }
+#playground-form { margin-top: 12px; }
+@media (max-width: 390px) {
+  .sheet[data-open] #sheet-date { display: none; }
+}
 #environment-form .field { min-width: 0; }
 
 #long-range-note { color: #ffd29b; }

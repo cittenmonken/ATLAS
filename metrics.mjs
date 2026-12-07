@@ -1,4 +1,4 @@
-import {gravityOf,physical} from './dynamics.mjs?v=constants1';
+import {gravityOf,physical} from './dynamics.mjs?v=playground1';
 
 const SI_G = 6.67430e-11;
 const DAY_SECONDS = 86400;

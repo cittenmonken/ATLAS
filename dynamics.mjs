@@ -1,6 +1,7 @@
-import {applyGasDrag,modelIssue,PHYSICAL_CONSTANTS} from './environment.mjs?v=constants1';
+import {applyGasDrag,modelIssue,PHYSICAL_CONSTANTS} from './environment.mjs?v=playground1';
 import {advanceTracers} from './tracers.mjs?v=environment1';
 import {DAY, MIN, MAX, LONG_MAX, elements, position} from './orbits.mjs?v=longrange1';
+import {planetState} from './ephemeris.mjs?v=1';
 import {detectFlybys, evolveStar, schwarzschildRadius, startStellarClock, stellarMassChanged} from './phenomena.mjs?v=constants1';
 
 export {schwarzschildRadius};
@@ -35,6 +36,8 @@ export function startExperiment(bodies, time) {
     bodies:bodies.map(body => {
       const props = physical[body.id];
       if (body.id === 'sun') return {id:body.id, ...props, p:[0,0,0], v:[0,0,0], active:true};
+      const ephemeris=planetState(body.id,time);
+      if (ephemeris) return {id:body.id,...props,...ephemeris,active:true};
       const previous = position(elements(body,early,longRange));
       const next = position(elements(body,late,longRange));
       return {
@@ -168,7 +171,7 @@ export function resolveOverlaps(state,at) {
 export function applyProperties(state, id, {mass, radius, velocityFactor}) {
   const body = state.bodies.find(entry => entry.id === id && entry.active);
   if (!body || !Number.isFinite(mass) || mass <= 0 || mass > LIMITS.mass
-    || !Number.isFinite(radius) || radius < 1 || radius > LIMITS.radius
+    || !Number.isFinite(radius) || radius < (body.custom ? .001 : 1) || radius > LIMITS.radius
     || !Number.isFinite(velocityFactor) || velocityFactor < 0 || velocityFactor > LIMITS.velocityFactor) return false;
   const sun = state.bodies[0];
   const oldMass = body.mass;
@@ -198,7 +201,7 @@ function forces(bodies, remaining, g) {
       const speed = magnitude(difference(a.v, b.v));
       const dynamicalTime = Math.sqrt(distance ** 3 / (g * (a.mass + b.mass)));
       const travelTime = speed > 0 ? distance / speed : Infinity;
-      step = Math.min(step, Math.max(1e-7, .08 * Math.min(dynamicalTime, travelTime)));
+      step = Math.min(step, Math.max(1e-7, .04 * Math.min(dynamicalTime, travelTime)));
     }
   }
   return {vectors, step};
