@@ -7,8 +7,8 @@
   <meta name="description" content="太陽系を探索する、千葉工業大学 文化会 天文研究部の軌道シミュレーター。">
   <title>ATLAS | 3D太陽系シミュレーター</title>
   <link rel="icon" href="./favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="./style.css?v=deep1">
-  <script type="module" src="./atlas.mjs?v=deep1"></script>
+  <link rel="stylesheet" href="./style.css?v=overlay1">
+  <script type="module" src="./atlas.mjs?v=overlay1"></script>
 </head>
 <body>
 <div id="viewport">
@@ -24,7 +24,7 @@
     <button type="button" id="view-sky" aria-pressed="false">星空・星座</button>
   </nav>
   <details class="event-panel" id="events-panel" hidden>
-    <summary><span id="impact-note" aria-live="polite" hidden></span></summary>
+    <summary>現象履歴 <span id="impact-note" aria-live="polite" hidden></span></summary>
     <div class="event-panel-content">
       <label class="field">現象を絞り込む
         <select id="event-filter">
@@ -88,7 +88,7 @@
         </button>
         <button class="sheet-close" type="button" id="sheet-close" aria-controls="sheet-content" hidden>閉じる <span aria-hidden="true">×</span></button>
       </div>
-      <div class="sheet-content" id="sheet-content" inert>
+      <div class="sheet-content" id="sheet-content" inert hidden>
         <div class="settings">
           <button type="button" id="catalog-jump">観測レイヤー</button>
           <button type="button" id="center-body">選択天体を中央へ</button>
@@ -157,6 +157,38 @@
               <button type="button" id="show-depth" disabled>選択した星座を3Dで見る</button>
               <button type="button" id="show-star" disabled>選択した星を3Dで見る</button>
             </div>
+          </section>
+          <section class="catalog-group" aria-labelledby="catalog-galaxy">
+            <h3 id="catalog-galaxy">天の川銀河</h3>
+            <label><input type="checkbox" id="milky-way-visible" checked>地球視点・星空に天の川を表示</label>
+            <div class="catalog-actions"><button type="button" id="open-galaxy">銀河全体を見る</button></div>
+          </section>
+          <section class="catalog-group" aria-labelledby="catalog-deep">
+            <h3 id="catalog-deep">星雲・星団・銀河・恒星</h3>
+            <div class="catalog-checks"><label><input id="deep-visible" type="checkbox" checked>収録天体を表示</label></div>
+            <label class="field">天体を探す<select id="deep-select"><option value="">天体を選択</option></select></label>
+            <p id="deep-readout" class="physical-readout" hidden></p>
+            <div class="catalog-actions">
+              <button id="deep-sky-view" type="button" disabled hidden>星空で方向を見る</button>
+              <button id="deep-space-view" type="button" disabled hidden>恒星空間で見る</button>
+              <a id="deep-source" hidden target="_blank" rel="noopener">観測資料 ↗</a>
+            </div>
+          </section>
+          <section class="catalog-group" aria-labelledby="catalog-observer">
+            <h3 id="catalog-observer">地球視点の観測地点</h3>
+            <form id="observer-form">
+              <div class="catalog-fields">
+                <label class="field">緯度（北＋）<input id="observer-latitude" type="number" min="-90" max="90" step="any" value="35.68" required></label>
+                <label class="field">経度（東＋）<input id="observer-longitude" type="number" min="-180" max="180" step="any" value="140.03" required></label>
+                <label class="field">観測時刻（JST）<input id="observer-time" type="time" step="60" value="00:00" required></label>
+              </div>
+              <div class="catalog-actions">
+                <button type="submit">地球視点に適用</button>
+                <button type="button" id="observer-now">現在の日時</button>
+                <button type="button" id="observer-sun">太陽の方向</button>
+              </div>
+            </form>
+            <p>初期地点は千葉県習志野市付近です。</p>
           </section>
         </details>
         <details class="experiment" id="experiment">
@@ -240,36 +272,4 @@
   </main>
 </div>
 </body>
-</html>          <section class="catalog-group" aria-labelledby="catalog-galaxy">
-            <h3 id="catalog-galaxy">天の川銀河</h3>
-            <label><input type="checkbox" id="milky-way-visible" checked>地球視点・星空に天の川を表示</label>
-            <div class="catalog-actions"><button type="button" id="open-galaxy">銀河全体を見る</button></div>
-          </section>
-          <section class="catalog-group" aria-labelledby="catalog-deep">
-            <h3 id="catalog-deep">星雲・星団・銀河・恒星</h3>
-            <div class="catalog-checks"><label><input id="deep-visible" type="checkbox" checked>収録天体を表示</label></div>
-            <label class="field">天体を探す<select id="deep-select"><option value="">天体を選択</option></select></label>
-            <p id="deep-readout" class="physical-readout"></p>
-            <div class="catalog-actions">
-              <button id="deep-sky-view" type="button" disabled>星空で方向を見る</button>
-              <button id="deep-space-view" type="button" disabled>恒星空間で見る</button>
-              <a id="deep-source" hidden target="_blank" rel="noopener">観測資料 ↗</a>
-            </div>
-          </section>
-          <section class="catalog-group" aria-labelledby="catalog-observer">
-            <h3 id="catalog-observer">地球視点の観測地点</h3>
-            <form id="observer-form">
-              <div class="catalog-fields">
-                <label class="field">緯度（北＋）<input id="observer-latitude" type="number" min="-90" max="90" step="any" value="35.68" required></label>
-                <label class="field">経度（東＋）<input id="observer-longitude" type="number" min="-180" max="180" step="any" value="140.03" required></label>
-                <label class="field">観測時刻（JST）<input id="observer-time" type="time" step="60" value="00:00" required></label>
-              </div>
-              <div class="catalog-actions">
-                <button type="submit">地球視点に適用</button>
-                <button type="button" id="observer-now">現在の日時</button>
-                <button type="button" id="observer-sun">太陽の方向</button>
-              </div>
-            </form>
-            <p>初期地点は千葉県習志野市付近です。</p>
-          </section>
-
+</html>

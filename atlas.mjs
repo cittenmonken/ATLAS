@@ -54,6 +54,7 @@ let moonSelection;
 let moonCloseup = false;
 const eventRows = [];
 let replayEvent;
+let selectedEventButton;
 let target = [0,0,0];
 let tracking;
 let trackingView;
@@ -1610,11 +1611,14 @@ function eventLabels(event) {
 
 const replayTypes = new Set(['collision','fragmentation','hit-run','capture','stellar-stage','collapse','supernova','envelope']);
 
-function chooseEvent(event,detail) {
+function chooseEvent(event,detail='',button) {
+  selectedEventButton?.setAttribute('aria-pressed','false');
+  selectedEventButton=button;
+  selectedEventButton?.setAttribute('aria-pressed','true');
   const element = get('event-detail');
   fieldValue('event-detail',detail);
   element.hidden = !detail;
-  const canReplay = replayTypes.has(event.type);
+  const canReplay = Boolean(event && replayTypes.has(event.type));
   replayEvent = canReplay ? event : undefined;
   get('replay-impact').hidden = !canReplay;
 }
@@ -1640,8 +1644,7 @@ function updateEventFilter() {
 }
 
 get('event-filter').addEventListener('change',()=>{
-  get('event-detail').hidden=true;
-  get('replay-impact').hidden=true;
+  chooseEvent();
   updateEventFilter();
 });
 
@@ -1677,13 +1680,18 @@ function recordEvents(since) {
     stamp.textContent = timestamp;
     button.type = 'button';
     button.append(stamp,title);
-    button.addEventListener('click',()=>chooseEvent(event,detail));
+    button.setAttribute('aria-pressed','false');
+    button.addEventListener('click',()=>chooseEvent(event,detail,button));
     item.append(button);
     const groups=eventGroups(event);
     eventRows.unshift({item,groups});
     get('impact-list').prepend(item);
     get('events-panel').hidden=false;
-    if (eventRows.length>180) eventRows.pop().item.remove();
+    if (eventRows.length>180) {
+      const archived=eventRows.pop().item;
+      if (archived.firstElementChild===selectedEventButton) chooseEvent();
+      archived.remove();
+    }
     get('impact-list').hidden = false;
     fieldValue('impact-note',title);
     get('impact-note').hidden = false;
@@ -1697,7 +1705,6 @@ function recordEvents(since) {
       const duration = event.type === 'blast-hit' ? 750 : event.type === 'stellar-stage' ? 3600 : 2860;
       const colors = event.participants?.map(body=>bodies.find(entry=>entry.id===body.id)?.color ?? '#bb9f8f');
       flashes.push({...event,colors,start:performance.now(),duration});
-      if (replayTypes.has(event.type)) chooseEvent(event,detail);
     }
   }
   if (getState(selected)?.active === false) {
@@ -1716,9 +1723,7 @@ function resetEffects() {
   trails = new Map();
   nextSample = 0;
   flashes = [];
-  replayEvent = undefined;
-  get('replay-impact').hidden = true;
-  get('event-detail').hidden = true;
+  chooseEvent();
   get('impact-list').replaceChildren();
   eventRows.length=0;
   get('events-panel').open=false;
@@ -2062,7 +2067,11 @@ get('deep-visible').addEventListener('change',draw);
 function showDeepInfo(entry) {
   deepSelection=entry;
   get('deep-select').value=entry?.id ?? '';
-  for (const id of ['deep-sky-view','deep-space-view']) get(id).disabled=!entry;
+  for (const id of ['deep-sky-view','deep-space-view']) {
+    get(id).disabled=!entry;
+    get(id).hidden=!entry;
+  }
+  get('deep-readout').hidden=!entry;
   get('deep-source').hidden=!entry?.source;
   if (entry?.source) get('deep-source').href=entry.source;
   const caption=entry ? entry.name+' · '+entry.kind+' · 約 '+entry.distance.toLocaleString('ja-JP')+' 光年' : '';
@@ -2541,6 +2550,7 @@ function clearSheetDrag() {
   contentTouch = undefined;
   delete sheet.dataset.dragging;
   sheet.style.removeProperty('max-height');
+  sheetContent.hidden = !sheetOpen;
 }
 
 function setSheet(open) {
@@ -2555,6 +2565,7 @@ function setSheet(open) {
   viewport.toggleAttribute('data-panel-open',open);
   sheetBackdrop.hidden = !open || Boolean(wideScreen?.matches);
   sheetContent.inert = !open;
+  sheetContent.hidden = !open;
 }
 
 function beginSheetDrag(id, y) {
@@ -2563,6 +2574,7 @@ function beginSheetDrag(id, y) {
   const max = Math.max(min,Math.min(viewport.clientHeight*.84,750));
   drag = {id,start:y,min,max,initial:sheet.offsetHeight};
   sheet.dataset.dragging = '';
+  sheetContent.hidden = false;
   return true;
 }
 

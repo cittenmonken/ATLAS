@@ -184,7 +184,7 @@ button[aria-pressed="true"] { border-color: #6faecf; background: #1b3953; color:
   min-height: 0;
   padding: 0 max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
 }
-.sheet:not([data-open]):not([data-dragging]) .sheet-content { visibility: hidden; }
+
 .settings, .controls { padding: 10px 0; display: flex; align-items: end; gap: 8px; flex-wrap: wrap; border-top: 1px solid var(--stroke); }
 .view-choices, .zoom, .transport { display: flex; align-items: center; gap: 5px; }
 .settings button, .controls button { font-size: 12px; white-space: nowrap; }
@@ -412,3 +412,5 @@ button:disabled, input:disabled { opacity: .62; cursor: default; }
 #deep-sky-selection { color: #f3dda7; max-width: 42ch; }
 #catalog-deep ~ .field { margin-block: 5px; }
 #deep-source { align-self: center; font-size: 12px; }
+
+.event-panel summary #impact-note:not([hidden]) { margin-inline-start: .5em; }
