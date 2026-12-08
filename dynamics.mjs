@@ -1,4 +1,4 @@
-import {applyGasDrag,modelIssue,PHYSICAL_CONSTANTS} from './environment.mjs?v=playground1';
+import {applyGasDrag,modelIssue,PHYSICAL_CONSTANTS} from './environment.mjs?v=settings3';
 import {advanceTracers} from './tracers.mjs?v=environment1';
 import {DAY, MIN, MAX, LONG_MAX, elements, position} from './orbits.mjs?v=longrange1';
 import {planetState} from './ephemeris.mjs?v=1';
@@ -7,7 +7,7 @@ import {detectFlybys, evolveStar, schwarzschildRadius, startStellarClock, stella
 export {schwarzschildRadius};
 
 export const AU_KM = 149597870.7;
-export const LIMITS = {mass:1.8e8,radius:6.75e9,velocityFactor:7.5};
+export const LIMITS = {minMass:1e-24,mass:1.8e10,minRadius:.001,radius:6.75e11,velocityFactor:750};
 export const G = PHYSICAL_CONSTANTS.gravity * 1e24 * 86400 ** 2 / (AU_KM * 1000) ** 3;
 export const gravityOf = constants => G*((constants?.gravity ?? PHYSICAL_CONSTANTS.gravity)/PHYSICAL_CONSTANTS.gravity);
 export const physical = {
@@ -170,8 +170,8 @@ export function resolveOverlaps(state,at) {
 
 export function applyProperties(state, id, {mass, radius, velocityFactor}) {
   const body = state.bodies.find(entry => entry.id === id && entry.active);
-  if (!body || !Number.isFinite(mass) || mass <= 0 || mass > LIMITS.mass
-    || !Number.isFinite(radius) || radius < (body.custom ? .001 : 1) || radius > LIMITS.radius
+  if (!body || !Number.isFinite(mass) || mass < LIMITS.minMass || mass > LIMITS.mass
+    || !Number.isFinite(radius) || radius < LIMITS.minRadius || radius > LIMITS.radius
     || !Number.isFinite(velocityFactor) || velocityFactor < 0 || velocityFactor > LIMITS.velocityFactor) return false;
   const sun = state.bodies[0];
   const oldMass = body.mass;
@@ -181,6 +181,7 @@ export function applyProperties(state, id, {mass, radius, velocityFactor}) {
     const frame = body === sun ? 0 : sun.v[axis];
     return frame + (value - frame) * velocityFactor;
   });
+  if (mass>1.8e8 || radius>6.75e9 || velocityFactor>7.5) state.extremeProperties=true;
   if (body.id === 'sun') stellarMassChanged(state,oldMass);
   return true;
 }
@@ -280,6 +281,7 @@ export function advance(state, days, stepLimit = 160, deadline = Infinity) {
   const g=gravityOf(state.environment?.constants);
   let remaining = days;
   state.lastSteps = 0;
+  state.lastStepDays = undefined;
   state.lastIssue = modelIssue(state);
   if (state.lastIssue) return 0;
   if (remaining > 1e-10) {
@@ -292,6 +294,7 @@ export function advance(state, days, stepLimit = 160, deadline = Infinity) {
     state.lastSteps++;
     const starts = state.tracers && new Map(active.map(body=>[body.id,[...body.p]]));
     const {vectors,step} = forces(active, state.blast && state.elapsed-state.blast.at<14 ? Math.min(.075,remaining) : remaining,g);
+    state.lastStepDays = step;
     for (const [j, body] of active.entries()) body.v = body.v.map((value,k) => value + vectors[j][k]*step*.5);
     const density=state.environment?.density;
     if (density) {
