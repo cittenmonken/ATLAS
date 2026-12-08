@@ -1403,7 +1403,7 @@ function update() {
   const date = new Date(time+JST).toISOString().slice(0,10);
   if (get('date').value !== date) get('date').value = date;
   get('long-range-note').hidden=Boolean(experiment) || time<=MAX;
-  get('sheet-date').textContent = date.replaceAll('-','.')+' JST';
+  if (sheetOpen) writeSheetTime(sheetSimulation,time);
   const top = elevation === TOP_ELEVATION;
   get('tilt').setAttribute('aria-pressed',String(top));
   get('tilt').textContent = top ? '斜め視点' : '真上から';
@@ -2029,7 +2029,7 @@ function setGalaxyRunning(play) {
   galaxyPrevious=undefined;
   cancelAnimationFrame(galaxyFrame);
   const active=viewMode==='galaxy';
-  get('quick-play').textContent=active ? (play?'❚❚ 銀河の回転を停止':'▶ 銀河を回転') : '▶ 再生';
+  get('quick-play').textContent=active ? (play?'❚❚ 銀河停止':'▶ 銀河を回転') : '▶ 再生';
   get('quick-play').setAttribute('aria-pressed',String(play));
   get('play').setAttribute('aria-label', active && play ? '銀河の回転を停止' : '再生');
   get('play-icon').textContent=active && play ? '❚❚' : '▶';
@@ -2212,10 +2212,6 @@ get('zoom-body').addEventListener('click',()=>{
   const fraction = rings[body.id] ? (body.id === 'saturn' ? .15 : .105) : .225;
   zoom = fitRadiusZoom(radius/AU_KM,fraction);
   update();
-});
-get('catalog-jump').addEventListener('click',()=>{
-  get('catalog').open = true;
-  get('catalog').scrollIntoView({block:'nearest'});
 });
 get('sky-mode').addEventListener('change',event=>{
   skyMode = event.currentTarget.value;
@@ -2469,11 +2465,14 @@ function stopSketch() {
   draw();
 }
 
-get('playground-open').addEventListener('click',()=>{
+function openPlayground() {
   if (orbitSketch) stopSketch();
   fieldValue('custom-status','');
   playground.showModal();
-});
+}
+for (const id of ['playground-open','playground-settings']) {
+  get(id).addEventListener('click',openPlayground);
+}
 get('custom-close').addEventListener('click',()=>playground.close());
 get('orbit-sketch-cancel').addEventListener('click',()=>{
   stopSketch();
@@ -2717,10 +2716,51 @@ const sheetHeader = get('sheet-header');
 const sheetClose = get('sheet-close');
 const sheetBackdrop = get('sheet-backdrop');
 const sheetContent = get('sheet-content');
+const sheetScroll = get('sheet-scroll');
+const sheetClocks = get('sheet-clocks');
+const sheetNow = get('sheet-now');
+const sheetSimulation = get('sheet-simulation');
+const sheetTabs = ['playback','bodies','environment','info','layers'].map(key=>({
+  key,button:get('tab-'+key),panel:get('panel-'+key)
+}));
 let sheetOpen = false;
+let sheetClockTimer;
 let drag;
 let contentTouch;
 let suppressClick = false;
+
+function writeSheetTime(element, milliseconds) {
+  const local=new Date(milliseconds+JST).toISOString().slice(0,19);
+  const label=local.replaceAll('-','/').replace('T',' ');
+  if (element.textContent===label) return;
+  element.textContent=label;
+  element.dateTime=local+'+09:00';
+  element.title=label+' JST';
+}
+
+function selectSheetTab(active) {
+  for (const tab of sheetTabs) {
+    const selected=tab===active;
+    tab.button.setAttribute('aria-selected',String(selected));
+    tab.button.tabIndex=selected ? 0 : -1;
+    tab.panel.hidden=!selected;
+  }
+  get('sheet-body-picker').hidden=active.key!=='bodies' && active.key!=='info';
+  sheetScroll.scrollTop=0;
+  active.button.scrollIntoView({block:'nearest',inline:'nearest'});
+}
+
+for (const [index,tab] of sheetTabs.entries()) {
+  tab.button.addEventListener('click',()=>selectSheetTab(tab));
+  tab.button.addEventListener('keydown',event=>{
+    const last=sheetTabs.length-1;
+    const next={ArrowRight:(index+1)%(last+1),ArrowLeft:(index+last)%(last+1),Home:0,End:last}[event.key];
+    if (next===undefined) return;
+    event.preventDefault();
+    selectSheetTab(sheetTabs[next]);
+    sheetTabs[next].button.focus({preventScroll:true});
+  });
+}
 
 function clearSheetDrag() {
   drag = undefined;
@@ -2739,6 +2779,13 @@ function setSheet(open) {
   sheet.toggleAttribute('data-open',open);
   handle.setAttribute('aria-expanded',String(open));
   sheetClose.hidden = !open;
+  sheetClocks.hidden = !open;
+  clearInterval(sheetClockTimer);
+  if (open) {
+    writeSheetTime(sheetNow,Date.now());
+    writeSheetTime(sheetSimulation,time);
+    sheetClockTimer=window.setInterval?.(()=>writeSheetTime(sheetNow,Date.now()),250);
+  }
   viewport.toggleAttribute('data-panel-open',open);
   sheetBackdrop.hidden = !open || Boolean(wideScreen?.matches);
   sheetContent.inert = !open;
@@ -2798,21 +2845,21 @@ handle.addEventListener('touchstart', event => {
   beginSheetDrag(touch.identifier,touch.clientY);
 },{passive:true});
 
-sheetContent.addEventListener('touchstart', event => {
-  if (event.touches.length !== 1 || sheetContent.scrollTop > 1
+sheetScroll.addEventListener('touchstart', event => {
+  if (event.touches.length !== 1 || sheetScroll.scrollTop > 1
     || event.target.closest('input,select,textarea')) return;
   const touch = event.changedTouches[0];
   contentTouch = {id:touch.identifier,x:touch.clientX,y:touch.clientY};
 },{passive:true});
 
-for (const surface of [handle,sheetContent]) {
+for (const surface of [handle,sheetScroll]) {
   surface.addEventListener('touchmove', event => {
     const touch = event.changedTouches[0];
     if (!touch) return;
     if (!drag && contentTouch?.id === touch.identifier) {
       const dy = touch.clientY-contentTouch.y;
       const dx = Math.abs(touch.clientX-contentTouch.x);
-      if (sheetContent.scrollTop > 1 || dy < -7 || dx > 16 && dx > dy) contentTouch = undefined;
+      if (sheetScroll.scrollTop > 1 || dy < -7 || dx > 16 && dx > dy) contentTouch = undefined;
       else if (dy > 12 && dy > dx) beginSheetDrag(contentTouch.id,contentTouch.y);
     }
     if (drag?.id !== touch.identifier) return;

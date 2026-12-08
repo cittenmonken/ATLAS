@@ -6,17 +6,17 @@
   <meta name="theme-color" content="#000000">
   <meta name="description" content="太陽系を探索する、千葉工業大学 文化会 天文研究部の軌道シミュレーター。">
   <title>ATLAS | 3D太陽系シミュレーター</title>
-  <link rel="icon" href="./icons/favicon.png" type="image/png" sizes="32x32">
+  <link rel="icon" href="./icons/favicon.png?v=round1" type="image/png" sizes="32x32">
   <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" sizes="180x180">
-  <link rel="manifest" href="./manifest.webmanifest">
-  <link rel="stylesheet" href="./style.css?v=playground1">
-  <script type="module" src="./atlas.mjs?v=playground1"></script>
+  <link rel="manifest" href="./manifest.webmanifest?v=round1">
+  <link rel="stylesheet" href="./style.css?v=settings2">
+  <script type="module" src="./atlas.mjs?v=settings2"></script>
 </head>
 <body>
 <div id="viewport">
   <div class="top-controls" id="top-controls">
   <header class="top">
-    <a class="brand" href="./" aria-label="ATLAS ホーム"><img src="./icons/icon-192.png" alt="" width="32" height="32">ATLAS</a>
+    <a class="brand" href="./" aria-label="ATLAS ホーム"><img src="./icons/icon-192.png?v=round1" alt="" width="44" height="44">ATLAS</a>
     <div class="heading"><h1>3D太陽系シミュレーター</h1><span>千葉工業大学 文化会 天文研究部</span></div>
   </header>
   <nav class="scene-modes" id="scene-modes" aria-label="表示空間">
@@ -86,177 +86,198 @@
     <section class="sheet" id="sheet" aria-label="ATLASの操作と設定">
       <div class="sheet-header" id="sheet-header">
         <button class="playground-launch" type="button" id="playground-open" aria-haspopup="dialog">宇宙遊泳</button>
-        <button class="sheet-handle" type="button" id="sheet-handle" aria-expanded="false" aria-controls="sheet-content">
+        <button class="sheet-handle" type="button" id="sheet-handle" aria-label="操作・設定" aria-expanded="false" aria-controls="sheet-content">
           <span class="grip" aria-hidden="true"></span>
-          <span class="sheet-summary"><strong>操作・設定</strong><span id="sheet-date" aria-hidden="true"></span></span>
+          <span class="sheet-summary">操作・設定</span>
         </button>
+        <div class="sheet-clocks" id="sheet-clocks" hidden>
+          <span>現時刻（JST）</span><time id="sheet-now"></time>
+          <span>シミュレーション時刻</span><time id="sheet-simulation"></time>
+        </div>
         <button class="sheet-close" type="button" id="sheet-close" aria-controls="sheet-content" hidden>閉じる <span aria-hidden="true">×</span></button>
       </div>
       <div class="sheet-content" id="sheet-content" inert hidden>
-        <div class="settings">
-          <button type="button" id="catalog-jump">観測レイヤー</button>
-          <button type="button" id="center-body">選択天体を中央へ</button>
-          <button type="button" id="tilt" aria-pressed="false">真上から</button>
-          <button type="button" id="focus-body" aria-pressed="false">天体を拡大</button>
-          <button type="button" id="moon-view" aria-pressed="false">衛星系を見る</button>
+        <div class="sheet-tabs" role="tablist" aria-label="設定項目">
+          <button type="button" role="tab" id="tab-playback" aria-controls="panel-playback" aria-selected="true">再生設定</button>
+          <button type="button" role="tab" id="tab-bodies" aria-controls="panel-bodies" aria-selected="false" tabindex="-1">天体設定</button>
+          <button type="button" role="tab" id="tab-environment" aria-controls="panel-environment" aria-selected="false" tabindex="-1">環境設定</button>
+          <button type="button" role="tab" id="tab-info" aria-controls="panel-info" aria-selected="false" tabindex="-1">天体情報</button>
+          <button type="button" role="tab" id="tab-layers" aria-controls="panel-layers" aria-selected="false" tabindex="-1">観測レイヤー</button>
         </div>
-        <div class="controls">
-          <div class="transport">
-            <button type="button" id="play" aria-label="再生"><span id="play-icon" aria-hidden="true">▶</span></button>
-            <button type="button" id="prev" aria-label="1日前">−1日</button>
-            <button type="button" id="next" aria-label="1日後">+1日</button>
-          </div>
-          <label class="field">日付（JST）<input id="date" type="date" min="1800-01-01" max="3000-12-31" required></label>
-          <label class="field">進行倍率<select id="speed"><option value="1">×1</option><option value="5">×5</option><option value="10">×10</option><option value="15">×15</option><option value="25">×25</option><option value="50">×50</option><option value="75">×75</option><option value="100">×100</option><option value="125">×125</option><option value="150">×150</option><option value="300">×300</option><option value="500">×500</option><option value="1000">×1000</option><option value="1500">×1500</option><option value="2000">×2000</option><option value="5000">×5000</option></select></label>
-          <button type="button" id="today">今日</button>
-          <p class="status" id="status" role="status" hidden></p>
+        <p class="status" id="status" role="status" hidden></p>
+        <div class="sheet-scroll" id="sheet-scroll">
+          <div class="inspector-head" id="sheet-body-picker" hidden><h2>天体を選択</h2><div id="bodies" class="bodies" role="group" aria-label="天体"></div></div>
+          <section role="tabpanel" class="sheet-panel" id="panel-playback" aria-labelledby="tab-playback">
+            <div class="controls">
+              <div class="transport">
+                <button type="button" id="play" aria-label="再生"><span id="play-icon" aria-hidden="true">▶</span></button>
+                <button type="button" id="prev" aria-label="1日前">−1日</button>
+                <button type="button" id="next" aria-label="1日後">+1日</button>
+              </div>
+              <label class="field">日付（JST）<input id="date" type="date" min="1800-01-01" max="3000-12-31" required></label>
+              <label class="field">進行倍率<select id="speed"><option value="1">×1</option><option value="5">×5</option><option value="10">×10</option><option value="15">×15</option><option value="25">×25</option><option value="50">×50</option><option value="75">×75</option><option value="100">×100</option><option value="125">×125</option><option value="150">×150</option><option value="300">×300</option><option value="500">×500</option><option value="1000">×1000</option><option value="1500">×1500</option><option value="2000">×2000</option><option value="5000">×5000</option></select></label>
+              <button type="button" id="today">今日</button>
+            </div>
+          </section>
+          <section role="tabpanel" class="sheet-panel" id="panel-bodies" aria-labelledby="tab-bodies" hidden>
+            <div class="settings">
+              <button type="button" id="playground-settings" aria-haspopup="dialog">宇宙遊泳</button>
+              <button type="button" id="center-body">選択天体を中央へ</button>
+              <button type="button" id="tilt" aria-pressed="false">真上から</button>
+              <button type="button" id="focus-body" aria-pressed="false">天体を拡大</button>
+              <button type="button" id="moon-view" aria-pressed="false">衛星系を見る</button>
+            </div>
+            <section class="experiment" id="experiment" aria-labelledby="experiment-title">
+              <h2 id="experiment-title" class="settings-heading">重力実験</h2>
+              <p class="experiment-help">変更した条件で時間を進めると、衝突や恒星進化が条件に応じて起こります。</p>
+              <p id="experiment-help">選んだ天体の値を変えて、今の日付からシミュレーションを開始できます。</p>
+              <form id="properties" aria-describedby="experiment-help">
+                <label class="field"><span id="mass-unit">質量（10²⁴ kg）</span><input id="mass" type="number" min="0" max="180000000" step="any" inputmode="decimal" required></label>
+                <label class="field">平均半径（km）<input id="physical-radius" type="number" min="1" max="6750000000" step="any" inputmode="decimal" required></label>
+                <label class="field">速度倍率<input id="velocity-factor" type="number" min="0" max="7.5" step="any" inputmode="decimal" value="1" required></label>
+                <button type="submit" id="apply-properties">適用</button>
+                <button type="button" id="reset-experiment" hidden>標準の太陽系に戻す</button>
+              </form>
+              <div class="stellar-control" id="stellar-control" hidden>
+                <p id="stellar-clock"></p>
+                <button type="button" id="late-age">中心星の年齢を終末の30日前へ</button>
+                <p class="experiment-help">年齢だけを変更し、軌道は現在の状態から計算します。</p>
+              </div>
+              <p class="experiment-result" id="experiment-result" role="status"></p>
+            </section>
+          </section>
+          <section role="tabpanel" class="sheet-panel" id="panel-environment" aria-labelledby="tab-environment" hidden>
+            <div class="model" id="environment">
+              <form id="environment-form" novalidate>
+                <label class="field">背景温度（K）<input id="environment-temperature" type="number" min="0" max="3000" step="any" value="2.725" required></label>
+                <label class="field">ガスの質量密度（kg/m³）<input id="environment-density" type="number" min="0" max="0.001" step="any" value="0" required></label>
+                <label class="field">万有引力定数 G（m³/kg/s²）<input id="constant-gravity" type="number" step="any" inputmode="text" value="6.67430e-11" required></label>
+                <label class="field">光速 c（m/s）<input id="constant-lightSpeed" type="number" step="any" inputmode="text" value="299792458" required></label>
+                <label class="field">ステファン＝ボルツマン定数 σ（W/m²/K⁴）<input id="constant-radiation" type="number" step="any" inputmode="text" value="5.670374419e-8" required></label>
+                <button type="submit">環境を適用</button>
+                <button type="button" id="reset-constants">定数を標準値に戻す</button>
+              </form>
+              <p id="environment-state" role="status"></p>
+              <p id="environment-equilibrium"></p>
+              <p>背景温度は標準の太陽光を含めた推定平衡温度に反映します。密度が高いほど、時間を進めたときに惑星の軌道はガス抵抗の影響を受けます。</p>
+              <p>Gは引力と軌道、cはブラックホールの判定半径、σは推定平衡温度に反映します。恒星の寿命モデルや光が届くまでの時間は定数変更で再計算しません。</p>
+              <p>一様なガスと黒体を仮定したモデルです。大気・融解・蒸発・ガス自体の重力は計算しません。温度表示に使う太陽光の強さは標準値です。</p>
+            </div>
+          </section>
+          <section role="tabpanel" class="sheet-panel" id="panel-info" aria-labelledby="tab-info" hidden>
+            <section class="inspector" aria-label="天体情報">
+              <div class="details">
+                <div class="planet-heading"><span id="planet-icon" aria-hidden="true"></span><div><h2 id="body-name">地球</h2><p id="body-en">Earth–Moon barycenter</p></div></div>
+                <dl>
+                  <div><dt>太陽からの距離</dt><dd id="radius">–</dd></div>
+                  <div><dt>公転半径（軌道長半径）</dt><dd id="axis">–</dd></div>
+                  <div><dt>離心率</dt><dd id="eccentricity">–</dd></div>
+                  <div><dt>表面重力</dt><dd id="gravity">–</dd></div>
+                  <div><dt>公転周期</dt><dd id="orbit-period">–</dd></div>
+                  <div><dt>自転周期</dt><dd id="spin-period">–</dd></div>
+                  <div><dt>黄道座標 X / Y / Z（au）</dt><dd id="coords">–</dd></div>
+                </dl>
+                <p class="estimate" id="estimate"></p>
+                <p class="physical-readout" id="physical-readout"></p>
+              </div>
+            </section>
+            <details class="model" id="processing">
+              <summary>計算モデルと処理</summary>
+              <p id="processing-mode"></p>
+              <p id="processing-data"></p>
+              <p id="processing-time"></p>
+              <ul>
+                <li><code>elements()</code> / <code>position()</code> — 標準軌道の要素と現在位置</li>
+                <li><code>advance()</code> / <code>sweptContact()</code> — 重力の時間発展と接触判定</li>
+                <li><code>advanceTracers()</code> — 小惑星帯と主要惑星の衛星の運動</li>
+                <li><code>orbitEllipse()</code> / <code>skyProjection()</code> — 瞬間軌道と星空の描画</li>
+              </ul>
+              <button type="button" id="measure-ping">通信の応答時間を測る</button>
+              <p id="processing-ping" role="status">同じ配信元へのHTTPS往復時間です。初回は接続の確立も含みます。</p>
+            </details>
+            <details class="model" id="model">
+              <summary>モデルなどの情報</summary>
+              <p>主要8惑星の2025年初め〜2030年末付近は、NASA/JPL Horizonsから直接取得した太陽中心・J2000黄道の位置と速度を補間します。軌道線は接触軌道の近似です。収録外ではNASA/JPL近似軌道要素（Table 1）を使い、確認後はTable 2の長期近似で3000年末まで進められます。地球は地球と月の共通重心で表現しています。</p>
+              <p>進行倍率×1は実時間1秒につきシミュレーション内の1日です。重力実験は収録期間内ではHorizonsの位置と速度、それ以外ではJPL近似値で開始し、ニュートンの万有引力で発展させます。接触は3D距離と半径で判定し、接触角度・相対速度・重力結合エネルギーに応じて合体、破砕、かすめ衝突に分かれます。発光と衝撃波は模式表示で、破片は重力を受ける追跡点です。恒星の進化は質量と年齢による簡略モデルです。超新星の噴出物による力積とブラックホールの潮汐破壊は近似計算です。実験中の過去への移動は、標準の太陽系へ戻してから行えます。</p>
+              <p>星座の線はd3-celestial、各星の距離はYale Bright Star Catalogueの座標とHipparcos年周視差を照合した値です。星座に一つの距離はありません。「太陽からの星空」は見える方向だけを描きます。「恒星空間」では距離が得られた星を、太陽を原点として光年単位で配置します。地球視点では観測地点・時刻から地平線と太陽高度を求め、昼・薄明・夜を描画します。大気と天の川の明るさは模式表現です。地形・天候・光害・大気差・歳差・光行差は含みません。恒星の固有運動と観測時の視差は反映していません。</p>
+              <p>入力は日本時間の午前0時を基準とし、UTCからのユリウス日をTDBの近似として使用します。表示桁数は計算結果の精度を表しません。太陽系と背景の星座は同じカメラで投影します。星座線は遠方の星の方向を示します。画面上で半径が小さすぎる天体は目印の点で表します。拡大ビューは表面や輪を見るための表示です。衝突には実際の3D距離と半径を使います。</p>
+              <p>標準表示では、小天体に二体軌道、衛星に平均軌道要素を使います。重力実験では、小惑星帯の代表粒子と主要惑星の収録衛星が、太陽と惑星から重力を受け、接触すると取り除かれます。粒子や衛星からの反作用と相互衝突は省略しています。個別収録の小天体、カイパーベルト、冥王星の衛星には標準軌道を使います。</p>
+              <p>太陽系と銀河全体の間は、近傍恒星や太陽系外縁を経て段階的に拡大・縮小します。銀河の星は半径に応じた角速度で円運動させています。渦状腕は模式的な配置です。</p>
+              <p>探査機の出典は <a href="https://ssd.jpl.nasa.gov/horizons/">NASA/JPL Solar System Dynamics · Horizons</a>（2026年12月7日 UTC取得）です。10日間隔の太陽中心座標を丸め、点の間を線形補間しています。2049年12月末までの予測区間を含み、収録範囲外は表示しません。重力実験で探査機の飛行経路は再計算しません。</p>
+              <p>表面重力は質量と平均半径による球対称近似です。公転半径は軌道長半径を表示し、重力実験ではその時点での軌道から求めます。自転周期は観測に基づく代表値で、衝突・恒星変化後の自転は未推定です。</p>
+              <p>惑星表面は観察のための模式的な描画です。地表の地理、雲、模様、自転位相、環の向きは時刻に対応する観測データを使っていません。</p>
+              <p><a href="https://ssd.jpl.nasa.gov/planets/approx_pos.html">NASA/JPL 惑星位置の近似式と公称誤差 ↗</a> · <a href="https://ssd.jpl.nasa.gov/planets/phys_par.html">惑星の質量と平均半径 ↗</a> · <a href="./LICENSE-d3-celestial.txt">星座データのライセンス ↗</a></p>
+            </details>
+          </section>
+          <section role="tabpanel" class="sheet-panel" id="panel-layers" aria-labelledby="tab-layers" hidden>
+            <div class="layer-settings" id="catalog">
+              <section class="catalog-group" aria-labelledby="catalog-solar">
+                <h3 id="catalog-solar">太陽系</h3>
+                <p>軌道図に表示するものを選べます。</p>
+                <div class="catalog-checks">
+                  <label><input type="checkbox" id="small-visible" checked>準惑星・小惑星・外縁天体</label>
+                  <label><input type="checkbox" id="belts-visible" checked>小惑星帯・カイパーベルト</label>
+                  <label><input type="checkbox" id="probes-visible" checked>探査機</label>
+                  <label><input type="checkbox" id="satellites-visible" checked>衛星</label>
+                </div>
+                <div class="catalog-fields">
+                  <label class="field">小天体を探す<select id="small-select"><option value="">天体を選択</option></select></label>
+                  <label class="field">探査機<select id="probe-select"><option value="">探査機を選択</option></select></label>
+                  <label class="field">全収録衛星を探す<select id="all-moons"><option value="">衛星を選択</option></select></label>
+                  <label class="field">選択中の天体の衛星<select id="moon-select" disabled><option value="">衛星を選択</option></select></label>
+                </div>
+                <p id="moon-readout" class="physical-readout"></p>
+              </section>
+              <section class="catalog-group" aria-labelledby="catalog-stars">
+                <h3 id="catalog-stars">星空・星座</h3>
+                <p>星座線は太陽系の背景、地球視点、星空・星座で表示できます。</p>
+                <div class="catalog-fields">
+                  <label class="field">星座線<select id="sky-mode"><option value="all" selected>全天88星座</option><option value="zodiac">黄道十二星座</option><option value="off">星のみ</option></select></label>
+                  <label class="field">星座を探す<select id="constellation-select"><option value="">星座を選択</option></select></label>
+                  <label class="field">星を調べる<select id="star-select" disabled><option value="">星を選択</option></select></label>
+                </div>
+                <p id="star-readout" class="physical-readout">星を選ぶと、太陽から見た方向と既知の距離を表示します。</p>
+                <div class="catalog-actions">
+                  <button type="button" id="open-star-sky">星空・星座を開く</button>
+                  <button type="button" id="show-depth" disabled>選択した星座を3Dで見る</button>
+                  <button type="button" id="show-star" disabled>選択した星を3Dで見る</button>
+                </div>
+              </section>
+              <section class="catalog-group" aria-labelledby="catalog-galaxy">
+                <h3 id="catalog-galaxy">天の川銀河</h3>
+                <label><input type="checkbox" id="milky-way-visible" checked>地球視点・星空に天の川を表示</label>
+                <div class="catalog-actions"><button type="button" id="open-galaxy">銀河全体を見る</button></div>
+              </section>
+              <section class="catalog-group" aria-labelledby="catalog-deep">
+                <h3 id="catalog-deep">星雲・星団・銀河・恒星</h3>
+                <div class="catalog-checks"><label><input id="deep-visible" type="checkbox" checked>収録天体を表示</label></div>
+                <label class="field">天体を探す<select id="deep-select"><option value="">天体を選択</option></select></label>
+                <p id="deep-readout" class="physical-readout" hidden></p>
+                <div class="catalog-actions">
+                  <button id="deep-sky-view" type="button" disabled hidden>星空で方向を見る</button>
+                  <button id="deep-space-view" type="button" disabled hidden>恒星空間で見る</button>
+                  <a id="deep-source" hidden target="_blank" rel="noopener">観測資料 ↗</a>
+                </div>
+              </section>
+              <section class="catalog-group" aria-labelledby="catalog-observer">
+                <h3 id="catalog-observer">地球視点の観測地点</h3>
+                <form id="observer-form">
+                  <div class="catalog-fields">
+                    <label class="field">緯度（北＋）<input id="observer-latitude" type="number" min="-90" max="90" step="any" value="35.68" required></label>
+                    <label class="field">経度（東＋）<input id="observer-longitude" type="number" min="-180" max="180" step="any" value="140.03" required></label>
+                    <label class="field">観測時刻（JST）<input id="observer-time" type="time" step="60" value="00:00" required></label>
+                  </div>
+                  <div class="catalog-actions">
+                    <button type="submit">地球視点に適用</button>
+                    <button type="button" id="observer-now">現在の日時</button>
+                    <button type="button" id="observer-sun">太陽の方向</button>
+                  </div>
+                </form>
+                <p>初期地点は千葉県習志野市付近です。</p>
+              </section>
+            </div>
+          </section>
         </div>
-        <section class="inspector" aria-label="天体情報">
-          <div class="inspector-head"><h2>天体を選択</h2><div id="bodies" class="bodies" role="group" aria-label="天体"></div></div>
-          <div class="details">
-            <div class="planet-heading"><span id="planet-icon" aria-hidden="true"></span><div><h2 id="body-name">地球</h2><p id="body-en">Earth–Moon barycenter</p></div></div>
-            <dl>
-              <div><dt>太陽からの距離</dt><dd id="radius">–</dd></div>
-              <div><dt>公転半径（軌道長半径）</dt><dd id="axis">–</dd></div>
-              <div><dt>離心率</dt><dd id="eccentricity">–</dd></div>
-              <div><dt>表面重力</dt><dd id="gravity">–</dd></div>
-              <div><dt>公転周期</dt><dd id="orbit-period">–</dd></div>
-              <div><dt>自転周期</dt><dd id="spin-period">–</dd></div>
-              <div><dt>黄道座標 X / Y / Z（au）</dt><dd id="coords">–</dd></div>
-            </dl>
-            <p class="estimate" id="estimate"></p>
-            <p class="physical-readout" id="physical-readout"></p>
-          </div>
-        </section>
-        <details class="experiment" id="catalog">
-          <summary>観測レイヤー</summary>
-          <section class="catalog-group" aria-labelledby="catalog-solar">
-            <h3 id="catalog-solar">太陽系</h3>
-            <p>軌道図に表示するものを選べます。</p>
-            <div class="catalog-checks">
-              <label><input type="checkbox" id="small-visible" checked>準惑星・小惑星・外縁天体</label>
-              <label><input type="checkbox" id="belts-visible" checked>小惑星帯・カイパーベルト</label>
-              <label><input type="checkbox" id="probes-visible" checked>探査機</label>
-              <label><input type="checkbox" id="satellites-visible" checked>衛星</label>
-            </div>
-            <div class="catalog-fields">
-              <label class="field">小天体を探す<select id="small-select"><option value="">天体を選択</option></select></label>
-              <label class="field">探査機<select id="probe-select"><option value="">探査機を選択</option></select></label>
-              <label class="field">全収録衛星を探す<select id="all-moons"><option value="">衛星を選択</option></select></label>
-              <label class="field">選択中の天体の衛星<select id="moon-select" disabled><option value="">衛星を選択</option></select></label>
-            </div>
-            <p id="moon-readout" class="physical-readout"></p>
-          </section>
-          <section class="catalog-group" aria-labelledby="catalog-stars">
-            <h3 id="catalog-stars">星空・星座</h3>
-            <p>星座線は太陽系の背景、地球視点、星空・星座で表示できます。</p>
-            <div class="catalog-fields">
-              <label class="field">星座線<select id="sky-mode"><option value="all" selected>全天88星座</option><option value="zodiac">黄道十二星座</option><option value="off">星のみ</option></select></label>
-              <label class="field">星座を探す<select id="constellation-select"><option value="">星座を選択</option></select></label>
-              <label class="field">星を調べる<select id="star-select" disabled><option value="">星を選択</option></select></label>
-            </div>
-            <p id="star-readout" class="physical-readout">星を選ぶと、太陽から見た方向と既知の距離を表示します。</p>
-            <div class="catalog-actions">
-              <button type="button" id="open-star-sky">星空・星座を開く</button>
-              <button type="button" id="show-depth" disabled>選択した星座を3Dで見る</button>
-              <button type="button" id="show-star" disabled>選択した星を3Dで見る</button>
-            </div>
-          </section>
-          <section class="catalog-group" aria-labelledby="catalog-galaxy">
-            <h3 id="catalog-galaxy">天の川銀河</h3>
-            <label><input type="checkbox" id="milky-way-visible" checked>地球視点・星空に天の川を表示</label>
-            <div class="catalog-actions"><button type="button" id="open-galaxy">銀河全体を見る</button></div>
-          </section>
-          <section class="catalog-group" aria-labelledby="catalog-deep">
-            <h3 id="catalog-deep">星雲・星団・銀河・恒星</h3>
-            <div class="catalog-checks"><label><input id="deep-visible" type="checkbox" checked>収録天体を表示</label></div>
-            <label class="field">天体を探す<select id="deep-select"><option value="">天体を選択</option></select></label>
-            <p id="deep-readout" class="physical-readout" hidden></p>
-            <div class="catalog-actions">
-              <button id="deep-sky-view" type="button" disabled hidden>星空で方向を見る</button>
-              <button id="deep-space-view" type="button" disabled hidden>恒星空間で見る</button>
-              <a id="deep-source" hidden target="_blank" rel="noopener">観測資料 ↗</a>
-            </div>
-          </section>
-          <section class="catalog-group" aria-labelledby="catalog-observer">
-            <h3 id="catalog-observer">地球視点の観測地点</h3>
-            <form id="observer-form">
-              <div class="catalog-fields">
-                <label class="field">緯度（北＋）<input id="observer-latitude" type="number" min="-90" max="90" step="any" value="35.68" required></label>
-                <label class="field">経度（東＋）<input id="observer-longitude" type="number" min="-180" max="180" step="any" value="140.03" required></label>
-                <label class="field">観測時刻（JST）<input id="observer-time" type="time" step="60" value="00:00" required></label>
-              </div>
-              <div class="catalog-actions">
-                <button type="submit">地球視点に適用</button>
-                <button type="button" id="observer-now">現在の日時</button>
-                <button type="button" id="observer-sun">太陽の方向</button>
-              </div>
-            </form>
-            <p>初期地点は千葉県習志野市付近です。</p>
-          </section>
-        </details>
-        <details class="experiment" id="experiment">
-          <summary>重力実験</summary>
-          <p class="experiment-help">変更した条件で時間を進めると、衝突や恒星進化が条件に応じて起こります。</p>
-          <p id="experiment-help">選んだ天体の値を変えて、今の日付からシミュレーションを開始できます。</p>
-          <form id="properties" aria-describedby="experiment-help">
-            <label class="field"><span id="mass-unit">質量（10²⁴ kg）</span><input id="mass" type="number" min="0" max="180000000" step="any" inputmode="decimal" required></label>
-            <label class="field">平均半径（km）<input id="physical-radius" type="number" min="1" max="6750000000" step="any" inputmode="decimal" required></label>
-            <label class="field">速度倍率<input id="velocity-factor" type="number" min="0" max="7.5" step="any" inputmode="decimal" value="1" required></label>
-            <button type="submit" id="apply-properties">適用</button>
-            <button type="button" id="reset-experiment" hidden>標準の太陽系に戻す</button>
-          </form>
-          <div class="stellar-control" id="stellar-control" hidden>
-            <p id="stellar-clock"></p>
-            <button type="button" id="late-age">中心星の年齢を終末の30日前へ</button>
-            <p class="experiment-help">年齢だけを変更し、軌道は現在の状態から計算します。</p>
-          </div>
-          <p class="experiment-result" id="experiment-result" role="status"></p>
-        </details>
-        <details class="model" id="environment">
-          <summary>環境</summary>
-          <form id="environment-form" novalidate>
-            <label class="field">背景温度（K）<input id="environment-temperature" type="number" min="0" max="3000" step="any" value="2.725" required></label>
-            <label class="field">ガスの質量密度（kg/m³）<input id="environment-density" type="number" min="0" max="0.001" step="any" value="0" required></label>
-            <label class="field">万有引力定数 G（m³/kg/s²）<input id="constant-gravity" type="number" step="any" inputmode="text" value="6.67430e-11" required></label>
-            <label class="field">光速 c（m/s）<input id="constant-lightSpeed" type="number" step="any" inputmode="text" value="299792458" required></label>
-            <label class="field">ステファン＝ボルツマン定数 σ（W/m²/K⁴）<input id="constant-radiation" type="number" step="any" inputmode="text" value="5.670374419e-8" required></label>
-            <button type="submit">環境を適用</button>
-            <button type="button" id="reset-constants">定数を標準値に戻す</button>
-          </form>
-          <p id="environment-state" role="status"></p>
-          <p id="environment-equilibrium"></p>
-          <p>背景温度は標準の太陽光を含めた推定平衡温度に反映します。密度が高いほど、時間を進めたときに惑星の軌道はガス抵抗の影響を受けます。</p>
-          <p>Gは引力と軌道、cはブラックホールの判定半径、σは推定平衡温度に反映します。恒星の寿命モデルや光が届くまでの時間は定数変更で再計算しません。</p>
-          <p>一様なガスと黒体を仮定したモデルです。大気・融解・蒸発・ガス自体の重力は計算しません。温度表示に使う太陽光の強さは標準値です。</p>
-        </details>
-        <details class="model" id="processing">
-          <summary>計算モデルと処理</summary>
-          <p id="processing-mode"></p>
-          <p id="processing-data"></p>
-          <p id="processing-time"></p>
-          <ul>
-            <li><code>elements()</code> / <code>position()</code> — 標準軌道の要素と現在位置</li>
-            <li><code>advance()</code> / <code>sweptContact()</code> — 重力の時間発展と接触判定</li>
-            <li><code>advanceTracers()</code> — 小惑星帯と主要惑星の衛星の運動</li>
-            <li><code>orbitEllipse()</code> / <code>skyProjection()</code> — 瞬間軌道と星空の描画</li>
-          </ul>
-          <button type="button" id="measure-ping">通信の応答時間を測る</button>
-          <p id="processing-ping" role="status">同じ配信元へのHTTPS往復時間です。初回は接続の確立も含みます。</p>
-        </details>
-        <details class="model" id="model">
-          <summary>モデルなどの情報</summary>
-          <p>主要8惑星の2025年初め〜2030年末付近は、NASA/JPL Horizonsから直接取得した太陽中心・J2000黄道の位置と速度を補間します。軌道線は接触軌道の近似です。収録外ではNASA/JPL近似軌道要素（Table 1）を使い、確認後はTable 2の長期近似で3000年末まで進められます。地球は地球と月の共通重心で表現しています。</p>
-          <p>進行倍率×1は実時間1秒につきシミュレーション内の1日です。重力実験は収録期間内ではHorizonsの位置と速度、それ以外ではJPL近似値で開始し、ニュートンの万有引力で発展させます。接触は3D距離と半径で判定し、接触角度・相対速度・重力結合エネルギーに応じて合体、破砕、かすめ衝突に分かれます。発光と衝撃波は模式表示で、破片は重力を受ける追跡点です。恒星の進化は質量と年齢による簡略モデルです。超新星の噴出物による力積とブラックホールの潮汐破壊は近似計算です。実験中の過去への移動は、標準の太陽系へ戻してから行えます。</p>
-          <p>星座の線はd3-celestial、各星の距離はYale Bright Star Catalogueの座標とHipparcos年周視差を照合した値です。星座に一つの距離はありません。「太陽からの星空」は見える方向だけを描きます。「恒星空間」では距離が得られた星を、太陽を原点として光年単位で配置します。地球視点では観測地点・時刻から地平線と太陽高度を求め、昼・薄明・夜を描画します。大気と天の川の明るさは模式表現です。地形・天候・光害・大気差・歳差・光行差は含みません。恒星の固有運動と観測時の視差は反映していません。</p>
-          <p>入力は日本時間の午前0時を基準とし、UTCからのユリウス日をTDBの近似として使用します。表示桁数は計算結果の精度を表しません。太陽系と背景の星座は同じカメラで投影します。星座線は遠方の星の方向を示します。画面上で半径が小さすぎる天体は目印の点で表します。拡大ビューは表面や輪を見るための表示です。衝突には実際の3D距離と半径を使います。</p>
-          <p>標準表示では、小天体に二体軌道、衛星に平均軌道要素を使います。重力実験では、小惑星帯の代表粒子と主要惑星の収録衛星が、太陽と惑星から重力を受け、接触すると取り除かれます。粒子や衛星からの反作用と相互衝突は省略しています。個別収録の小天体、カイパーベルト、冥王星の衛星には標準軌道を使います。</p>
-          <p>太陽系と銀河全体の間は、近傍恒星や太陽系外縁を経て段階的に拡大・縮小します。銀河の星は半径に応じた角速度で円運動させています。渦状腕は模式的な配置です。</p>
-          <p>探査機の出典は <a href="https://ssd.jpl.nasa.gov/horizons/">NASA/JPL Solar System Dynamics · Horizons</a>（2026年12月7日 UTC取得）です。10日間隔の太陽中心座標を丸め、点の間を線形補間しています。2049年12月末までの予測区間を含み、収録範囲外は表示しません。重力実験で探査機の飛行経路は再計算しません。</p>
-          <p>表面重力は質量と平均半径による球対称近似です。公転半径は軌道長半径を表示し、重力実験ではその時点での軌道から求めます。自転周期は観測に基づく代表値で、衝突・恒星変化後の自転は未推定です。</p>
-          <p>惑星表面は観察のための模式的な描画です。地表の地理、雲、模様、自転位相、環の向きは時刻に対応する観測データを使っていません。</p>
-          <p><a href="https://ssd.jpl.nasa.gov/planets/approx_pos.html">NASA/JPL 惑星位置の近似式と公称誤差 ↗</a> · <a href="https://ssd.jpl.nasa.gov/planets/phys_par.html">惑星の質量と平均半径 ↗</a> · <a href="./LICENSE-d3-celestial.txt">星座データのライセンス ↗</a></p>
-        </details>
       </div>
     </section>
     <dialog class="simulation-dialog" id="playground-dialog" aria-labelledby="playground-title">
