@@ -4,7 +4,8 @@ export const CUSTOM_LIMITS = Object.freeze({
   distance:1e7, speed:60000
 });
 export const CUSTOM_LOOKS = Object.freeze({
-  planet:'#74c9e4', soccer:'#f0f2e9', baseball:'#f5eee3'
+  planet:'#74c9e4', star:'#ffd67c', moon:'#bfc2c9', 'red-giant':'#ff8249',
+  'red-dwarf':'#dc5b48', 'black-hole':'#bc9cd8', soccer:'#f0f2e9', baseball:'#f5eee3'
 });
 
 export function screenPlanePoint(x,y,view,axes,target,unit) {
@@ -33,6 +34,14 @@ export function validCustomBody({mass,radius,position,velocity,look,name}) {
 export function drawCustomSphere(ctx,mark) {
   const {x,y,size,body}=mark;
   if (!(size>0)) return;
+  if (['star','red-giant','red-dwarf'].includes(body.look)) {
+    const reach=size*(body.look==='red-giant'?2:1.5);
+    const glow=ctx.createRadialGradient(x,y,size*.72,x,y,reach);
+    glow.addColorStop(0,body.color+'aa');
+    glow.addColorStop(1,body.color+'00');
+    ctx.fillStyle=glow;
+    ctx.fillRect(x-reach,y-reach,reach*2,reach*2);
+  }
   const gradient=ctx.createRadialGradient(x-size*.28,y-size*.32,size*.07,x,y,size);
   gradient.addColorStop(0,'#fff');
   gradient.addColorStop(.46,body.color);
@@ -43,7 +52,12 @@ export function drawCustomSphere(ctx,mark) {
   ctx.fillRect(x-size,y-size,size*2,size*2);
   ctx.translate(x,y);
   ctx.scale(size,size);
-  if (body.look==='soccer') {
+  if (body.look==='moon') {
+    ctx.fillStyle='#50566488';
+    for (const [cx,cy,r] of [[-.4,-.3,.17],[.22,.18,.26],[.52,-.49,.13],[-.5,.41,.11],[.14,.65,.09]]) {
+      ctx.beginPath();ctx.arc(cx,cy,r,0,Math.PI*2);ctx.fill();
+    }
+  } else if (body.look==='soccer') {
     ctx.fillStyle='#192331';
     for (const [cx,cy,r,angle] of [[-.13,-.2,.29,.2],[.72,-.34,.23,.4],[.44,.64,.21,.6],[-.67,.55,.21,.7],[-.78,-.46,.2,0]]) {
       ctx.beginPath();
