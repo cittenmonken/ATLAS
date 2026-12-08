@@ -1,6 +1,8 @@
 // JPL Planetary Satellite Mean Elements: selected rows with the 2000-01-01.5 TDB epoch.
 export const moons = [
   {"host":"earth","id":"moon","name":"月","en":"Moon","a":384400,"e":0.0554,"w":318.15,"m":135.27,"i":5.16,"node":125.08,"p":27.322,"plane":"ecliptic","pole":null},
+  // NASA reference inclination and altitude, with illustrative phase and node.
+  {"host":"earth","id":"iss","name":"国際宇宙ステーション（ISS）","en":"International Space Station NORAD 25544","a":6778,"e":0,"w":0,"m":0,"i":51.6,"node":0,"p":0.0643,"plane":"equatorial","pole":[0,90],"artificial":true,"launched":911520000000},
   {"host":"mars","id":"phobos","name":"フォボス","en":"Phobos","a":9375,"e":0.015,"w":216.3,"m":189.7,"i":1.1,"node":169.2,"p":0.3187,"plane":"laplace","pole":[317.7,52.9]},
   {"host":"mars","id":"deimos","name":"ダイモス","en":"Deimos","a":23457,"e":0,"w":0,"m":205,"i":1.8,"node":54.3,"p":1.2625,"plane":"laplace","pole":[316.6,53.5]},
   {"host":"jupiter","id":"io","name":"イオ","en":"Io","a":421800,"e":0.004,"w":49.1,"m":330.9,"i":0,"node":0,"p":1.762732,"plane":"laplace","pole":[268.1,64.5]},

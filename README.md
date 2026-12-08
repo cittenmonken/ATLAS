@@ -66,7 +66,7 @@ Horizonsの収録範囲外では [NASA/JPLの近似軌道要素 Table 1](https:/
 
 ### 惑星の位置データ
 
-主要8惑星は [NASA/JPL Solar System Dynamics · Horizons](https://ssd.jpl.nasa.gov/horizons/) から2026年12月7日（UTC）に太陽中心・J2000黄道の幾何学的な位置と速度（AU、AU/日、時刻TDB）を直接取得しました。2025年1月1日から2030年12月29日〜2031年1月1日までを収録し、水星は1日刻み、金星・地球・火星は2日刻み、木星以遠は4日刻みです。水星・金星は惑星中心、地球と火星以遠は各惑星系の重心です。座標と速度は小数点以下12桁に丸め、補間には両方を使う三次エルミート補間を用います。重力実験の初期状態にも同じ位置・速度を使います。軌道線は、その瞬間の位置と速度に接する二体近似の楕円です。データ境界の前後で既存のJPL近似モデルに切り替わります。UTCは従来どおりTDBの近似として扱うため、補間値は精密な観測・航法の基準には使えません。
+主要8惑星は [NASA/JPL Solar System Dynamics · Horizons](https://ssd.jpl.nasa.gov/horizons/) から2026年12月7日（UTC）に太陽中心・J2000黄道の幾何学的な位置と速度（AU、AU/日、時刻TDB）を直接取得しました。2025年1月1日から2030年12月29日〜2031年1月1日までを収録し、水星は1日刻み、金星・地球・火星は2日刻み、木星以遠は4日刻みです。水星・金星は惑星中心、地球と火星以遠は各惑星系の重心です。座標と速度は小数点以下12桁に丸め、補間には両方を使う三次エルミート補間を用います。重力実験の初期状態にも同じ位置・速度を使います。軌道線は、その瞬間の位置と速度に接する二体近似の楕円です。データ境界の前後で既存のJPL近似モデルに切り替わります。既知のうるう秒、TT−TAI＝32.184秒、USNOの周期項によってUTCからTDBを近似します。将来のうるう秒は未確定であり、補間値は精密な観測・航法の基準には使えません。
 
 再生成はリポジトリのルートで `python3 scripts/fetch-planet-vectors.py` を実行します。データの再利用条件は [JPLのFAQ](https://ssd.jpl.nasa.gov/faq.html) に記載されています。
 
@@ -115,3 +115,13 @@ Horizonsの収録範囲外では [NASA/JPLの近似軌道要素 Table 1](https:/
 観測レイヤーで大／小マゼラン雲、アンドロメダ銀河、プレアデス、オリオン大星雲、環状星雲、M13、シリウス、ベガ、リゲル、北極星を探せます。位置はJ2000の概略中心、距離は主に [NASA Hubble Messier Catalog](https://science.nasa.gov/mission/hubble/science/explore-the-night-sky/hubble-messier-catalog/) 掲載値と収録済みの恒星カタログに基づきます。大・小マゼラン雲はそれぞれ約16万・20万光年を使用します。色、見かけのサイズや形は識別用の模式描画です。
 
 公開前の素材・特許・数値モデルの確認方法は [変更時の確認手順](CONTRIBUTING.md) を参照してください。
+
+
+## 星空と観測資料
+
+- [d3-celestial](https://github.com/ofrohn/d3-celestial) の `stars.6.json` と `messier.json` から、恒星の方向・見かけの等級・B−V、メシエ天体の名称・方向・分類を抜粋しました。画面の色と明るさは表示用の変換です。[BSD 3-Clause](LICENSE-d3-celestial.txt)
+- NASA/ESAハッブル画像は [ESA/Hubble](https://esahubble.org/public/copyright/) のCC BY 4.0対象の観測画像を、個別の出典・クレジット付きで表示します。既知の距離を収録した天体は距離に応じて配置し、それ以外は観測方向で表示します。
+- 2026年12月8日UTCに [NASA/JPL Small-Body Database Query](https://ssd-api.jpl.nasa.gov/doc/sbdb_query.html) から本帯90、未番号の地球近傍天体70、外縁天体40、木星トロヤ群30の要素を `full-prec=true` で取得しました。他の収録データと重複する天体を省き、追加カタログの天体は選択時に描画します。接触軌道要素を元にした二体近似を使うため、元期から離れた位置や接近の予測にはHorizonsを使ってください。
+- ISSの軌道は [NASAの概説](https://eol.jsc.nasa.gov/Tools/orbitTutorial.htm) を元にしたモデルです。位相や昇交点は模式値です。土星の主な環の半径は [NASA NSSDCA](https://nssdc.gsfc.nasa.gov/planetary/factsheet/satringfact.html) を参照しています。
+
+宇宙遊泳でブラックホールを指定すると、半径を非回転のシュワルツシルト半径とします。潮汐破壊のおおよその距離を使い、破壊された天体の質量は簡略モデルとして即時加算します。実験の軌道はニュートン力学で計算し、一般相対論による近接軌道、降着流、恒星内部構造の時間発展は扱いません。主天体の初速度には円軌道の二体近似を選べます。

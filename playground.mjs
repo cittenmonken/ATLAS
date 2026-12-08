@@ -26,7 +26,7 @@ export function validCustomBody({mass,radius,position,velocity,look,name}) {
   const limits = CUSTOM_LIMITS;
   return Boolean(name && Object.hasOwn(CUSTOM_LOOKS,look)
     && mass>=limits.minMass && mass<=limits.maxMass
-    && radius>=limits.minRadius && radius<=limits.maxRadius
+    && (look==='black-hole' || radius>=limits.minRadius && radius<=limits.maxRadius)
     && Math.hypot(...position)<=limits.distance
     && Math.hypot(...velocity)<=limits.speed);
 }
@@ -83,4 +83,14 @@ export function drawCustomSphere(ctx,mark) {
     }
   }
   ctx.restore();
+}
+
+// Heliocentric circular initial speed in the plane nearest to the ecliptic.
+export function circularVelocity(position,mu) {
+  const length=Math.hypot(...position);
+  if (!(length>0 && mu>0)) return null;
+  const [x,y,z]=position;
+  const tangent=Math.hypot(x,y)>1e-10*length ? [-y,x,0] : [z,0,-x];
+  const speed=Math.sqrt(mu/length)/Math.hypot(...tangent);
+  return tangent.map(value=>value*speed);
 }
