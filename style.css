@@ -217,6 +217,9 @@ button[aria-pressed="true"] { border-color: #6faecf; background: #1b3953; color:
   color: var(--text);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .sheet-close {
   position: absolute;
@@ -458,7 +461,7 @@ button:disabled, input:disabled { opacity: .62; cursor: default; }
 .sheet .field select { height: 44px; }
 
 @media (min-width: 740px) and (min-height: 480px), (orientation: landscape) {
-  #viewport { --panel-width: clamp(252px,40vw,455px); }
+  #viewport { --panel-width: min(49vw, clamp(322px,40vw,455px)); }
   #viewport[data-panel-open] .top-controls, #viewport[data-panel-open] .sky { right: var(--panel-width); }
   .sheet-backdrop { display: none; }
   .sheet {
@@ -466,7 +469,7 @@ button:disabled, input:disabled { opacity: .62; cursor: default; }
     top: 0;
     bottom: auto;
     right: 0;
-    width: min(270px, var(--panel-width));
+    width: min(324px, 55%);
     min-height: 58px;
     height: 58px;
     max-height: 100%;
@@ -561,3 +564,35 @@ button:disabled, input:disabled { opacity: .62; cursor: default; }
   #camera-tip { display: none; }
   #camera-tip-desktop { display: block; }
 }
+
+.object-popup {
+  position: absolute;
+  z-index: 3;
+  width: min(208px, calc(100% - 16px));
+  max-height: min(50%, 250px);
+  overflow: auto;
+  touch-action: pan-y;
+  padding: 8px 10px;
+  background: #101b2a;
+  border: 1px solid #627f9e;
+  border-radius: 11px;
+  font-size: 12px;
+  box-shadow: 0 6px 25px #000b;
+}
+.object-popup > div { display: flex; justify-content: space-between; gap: 6px; align-items: center; }
+.object-popup button { padding: 0 7px; min-height: 30px; }
+.object-popup p { margin: 0 0 5px; color: var(--muted); }
+.object-popup img { display: block; width: 100%; max-height: 100px; object-fit: contain; background: #000; }
+.object-popup a { display: block; }
+.object-popup small { display: block; font-size: 9px; color: var(--muted); }
+#object-results-label { margin-top: 7px; }
+
+.solid-orbit::before, .dashed-constellation::before {
+  display: inline-block;
+  width: 14px;
+  margin-inline-end: 5px;
+  vertical-align: middle;
+  content: '';
+  border-top: 2px solid #69acc9;
+}
+.dashed-constellation::before { border-top: 2px dashed #b38deb; }

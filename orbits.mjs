@@ -79,14 +79,21 @@ export function elements(body, time, longRange=time>MAX) {
 }
 
 export function solveKepler(meanAnomaly, eccentricity) {
-  let anomaly = meanAnomaly + eccentricity * Math.sin(meanAnomaly);
-  for (let i = 0; i < 16; i++) {
-    const correction = (anomaly - eccentricity * Math.sin(anomaly) - meanAnomaly)
-      / (1 - eccentricity * Math.cos(anomaly));
-    anomaly -= correction;
-    if (Math.abs(correction) < 1e-13) break;
+  if (!Number.isFinite(meanAnomaly) || !(eccentricity>=0 && eccentricity<1)) return NaN;
+  const turns=Math.round(meanAnomaly/TAU)*TAU;
+  const mean=meanAnomaly-turns;
+  let lower=mean-eccentricity, upper=mean+eccentricity;
+  let anomaly=mean+eccentricity*Math.sin(mean);
+  for (let i=0;i<60;i++) {
+    const residual=anomaly-eccentricity*Math.sin(anomaly)-mean;
+    if (residual===0) return anomaly+turns;
+    if (residual>0) upper=anomaly; else lower=anomaly;
+    const correction=residual/(1-eccentricity*Math.cos(anomaly));
+    if (Math.abs(correction)<1e-13 || upper-lower<1e-13) return anomaly+turns;
+    const candidate=anomaly-correction;
+    anomaly=candidate>lower && candidate<upper ? candidate : (lower+upper)*.5;
   }
-  return anomaly;
+  return anomaly+turns;
 }
 
 export function orbitPoint(orbit, anomaly) {

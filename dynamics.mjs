@@ -1,7 +1,7 @@
 import {applyGasDrag,modelIssue,PHYSICAL_CONSTANTS} from './environment.mjs?v=settings3';
-import {advanceTracers} from './tracers.mjs?v=environment1';
-import {DAY, MIN, MAX, LONG_MAX, elements, position} from './orbits.mjs?v=longrange1';
-import {planetState} from './ephemeris.mjs?v=1';
+import {advanceTracers} from './tracers.mjs?v=observations1';
+import {DAY, MIN, MAX, LONG_MAX, elements, position} from './orbits.mjs?v=observations1';
+import {planetState} from './ephemeris.mjs?v=2';
 import {detectFlybys, evolveStar, schwarzschildRadius, startStellarClock, stellarMassChanged} from './phenomena.mjs?v=constants1';
 
 export {schwarzschildRadius};
@@ -52,9 +52,9 @@ function contactDistance(a, b) {
   const blackHole = a.kind === 'black-hole' ? a : b.kind === 'black-hole' ? b : null;
   if (!blackHole) return (a.radius + b.radius) / AU_KM;
   const other = blackHole === a ? b : a;
+  if (other.kind==='black-hole') return (a.radius+b.radius)/AU_KM;
   const tidal = other.radius * Math.cbrt(2 * blackHole.mass / other.mass);
-  const capture = other.id === 'probe' ? blackHole.radius + other.radius : tidal;
-  return Math.max(blackHole.radius + other.radius, capture) / AU_KM;
+  return Math.max(blackHole.radius + other.radius, tidal) / AU_KM;
 }
 
 function displace(a,b,normal,separation,center=a.p.map((value,i) => (value*a.mass+b.p[i]*b.mass)/(a.mass+b.mass))) {
@@ -102,7 +102,17 @@ function interact(state,a,b,at,normal,forceContact=false) {
   const contact = contactDistance(a,b);
   const escape = Math.sqrt(2*g*totalMass/contact);
   const central = a.id === 'sun' || b.id === 'sun';
-  const blackHole = a.kind === 'black-hole' ? a : b.kind === 'black-hole' ? b : null;
+  const blackHole = a.kind === 'black-hole' && b.kind === 'black-hole' ? (a.mass>=b.mass ? a : b)
+    : a.kind === 'black-hole' ? a : b.kind === 'black-hole' ? b : null;
+  if (blackHole) {
+    const other=blackHole===a?b:a;
+    if (other.kind!=='black-hole' && blackHole.radius<other.radius && blackHole.mass*2<other.mass) {
+      // The tidal estimate lies inside the extended body, where the point-mass exterior model fails.
+      state.lastIssue='compact-interior';
+      return;
+    }
+  }
+  const tidal=Boolean(blackHole && [a,b].some(body=>body.kind!=='black-hole') && contact*AU_KM>(a.radius+b.radius)*(1+1e-10));
   const place = a.p.map((value,i) => (value*b.radius+b.p[i]*a.radius)/(a.radius+b.radius));
   const speedKm = speed*AU_KM/86400;
   const impact = {at,place,speedKm,angle,energy:specific*(AU_KM*1000/86400)**2,
@@ -136,11 +146,13 @@ function interact(state,a,b,at,normal,forceContact=false) {
   else survivor.radius = radius*Math.cbrt(1-ejected);
   if (survivor.id === 'sun') stellarMassChanged(state,oldMass);
   removed.active = false;
+  if (removed.id==='sun' && state.stellar) state.stellar.finished=true;
   removed.mergedInto = survivor.id;
   removed.outcome = ejected ? 'fragmentation' : blackHole ? 'capture' : 'collision';
   if (ejected) addDebris(state,center,velocity,normal,totalMass*ejected,radiusAu,Math.min(speed*.45,escape*1.3),at);
   state.events.push({
     ...impact, type:removed.outcome, survivor:survivor.id, removed:removed.id,
+    tidal,
     ejecta:totalMass*ejected, boundFraction:1-ejected
   });
 }
@@ -161,6 +173,7 @@ export function resolveOverlaps(state,at) {
       for (const b of active.slice(i+1)) {
         if (!b.active || magnitude(difference(a.p,b.p)) > contactDistance(a,b)) continue;
         interact(state,a,b,at,separationNormal(a,b),true);
+        if (state.lastIssue) return;
         changed = true;
         break;
       }
@@ -186,26 +199,36 @@ export function applyProperties(state, id, {mass, radius, velocityFactor}) {
   return true;
 }
 
-function forces(bodies, remaining, g) {
+function forces(bodies, remaining, g, chooseStep=true) {
   const vectors = bodies.map(() => [0,0,0]);
   let step = Math.min(.5, remaining);
-  for (let i = 0; i < bodies.length; i++) {
-    for (let j = i + 1; j < bodies.length; j++) {
-      const a = bodies[i], b = bodies[j];
-      const delta = difference(b.p, a.p);
-      const distance = Math.max(1e-12, magnitude(delta));
-      const factor = g / (distance ** 3);
-      for (let k = 0; k < 3; k++) {
-        vectors[i][k] += factor * b.mass * delta[k];
-        vectors[j][k] -= factor * a.mass * delta[k];
-      }
-      const speed = magnitude(difference(a.v, b.v));
-      const dynamicalTime = Math.sqrt(distance ** 3 / (g * (a.mass + b.mass)));
-      const travelTime = speed > 0 ? distance / speed : Infinity;
-      step = Math.min(step, Math.max(1e-7, .04 * Math.min(dynamicalTime, travelTime)));
+  for (let i=0; i<bodies.length; i++) {
+    const a=bodies[i], ai=vectors[i];
+    for (let j=i+1; j<bodies.length; j++) {
+      const b=bodies[j], aj=vectors[j];
+      const dx=b.p[0]-a.p[0], dy=b.p[1]-a.p[1], dz=b.p[2]-a.p[2];
+      const squared=Math.max(1e-24,dx*dx+dy*dy+dz*dz);
+      const distance=Math.sqrt(squared);
+      const cube=squared*distance;
+      const pullA=g*b.mass/cube, pullB=g*a.mass/cube;
+      ai[0]+=pullA*dx; ai[1]+=pullA*dy; ai[2]+=pullA*dz;
+      aj[0]-=pullB*dx; aj[1]-=pullB*dy; aj[2]-=pullB*dz;
+      if (!chooseStep) continue;
+      const dvx=b.v[0]-a.v[0], dvy=b.v[1]-a.v[1], dvz=b.v[2]-a.v[2];
+      const relativeSpeed=Math.sqrt(dvx*dvx+dvy*dvy+dvz*dvz);
+      const dynamicalTime=Math.sqrt(cube/(g*(a.mass+b.mass)));
+      const travelTime=distance/relativeSpeed;
+      step=Math.min(step,Math.max(1e-7,.025*Math.min(dynamicalTime,travelTime)));
     }
   }
-  return {vectors, step};
+  return {vectors,step};
+}
+
+function refreshHorizons(state) {
+  const constants=state.environment?.constants;
+  for (const body of state.bodies) {
+    if (body.active && body.kind==='black-hole') body.radius=schwarzschildRadius(body.mass,constants);
+  }
 }
 
 export function sweptContact(relative, travel, radius) {
@@ -246,6 +269,7 @@ function drift(state,bodies,step) {
     if (contact) {
       const {a,b} = contact;
       interact(state,a,b,state.elapsed+elapsed,separationNormal(a,b));
+      if (state.lastIssue) return;
       events++;
     }
   }
@@ -285,8 +309,10 @@ export function advance(state, days, stepLimit = 160, deadline = Infinity) {
   state.lastIssue = modelIssue(state);
   if (state.lastIssue) return 0;
   if (remaining > 1e-10) {
+    refreshHorizons(state);
     evolveStar(state);
     resolveOverlaps(state,state.elapsed);
+    if (state.lastIssue) return 0;
   }
   for (let i=0; i<stepLimit && remaining>1e-10; i++) {
     if (i>0 && performance.now()>=deadline) break;
@@ -303,19 +329,21 @@ export function advance(state, days, stepLimit = 160, deadline = Infinity) {
       for (const body of active) if (body!==center) applyGasDrag(body,gasVelocity,density,step);
     }
     drift(state, active, step);
+    if (state.lastIssue) break;
     const survivors = active.filter(body => body.active);
-    const after = forces(survivors, step,g).vectors;
+    const after = forces(survivors, step,g,false).vectors;
     for (const [j, body] of survivors.entries()) body.v = body.v.map((value,k) => value + after[j][k]*step*.5);
     state.lastIssue=modelIssue(state);
     if (state.lastIssue) break;
     if (starts) {
       const primary = survivors.map(body=>({...body,start:starts.get(body.id),end:body.p}));
-      advanceTracers(state.tracers.active,primary,step,g,AU_KM,sweptContact);
+      advanceTracers(state.tracers.active,primary,step,g,AU_KM);
     }
     state.elapsed += step;
     traceDebris(state,survivors,step,g);
     evolveStar(state);
     resolveOverlaps(state,state.elapsed);
+    if (state.lastIssue) break;
     detectFlybys(state,g);
     remaining -= step;
     state.lastIssue=modelIssue(state);
@@ -354,4 +382,25 @@ export function orbitEllipse(body,primary,g=G) {
     major:unit.map(x=>x*axis),
     minor:side.map(x=>x*axis*Math.sqrt(1-eccentricity**2))
   };
+}
+
+// Internal Newtonian orbital energy in the barycentric frame (no spin, gas or ejecta).
+export function mechanicalEnergy(bodies,g=G) {
+  const active=bodies.filter(body=>body.active);
+  const mass=active.reduce((sum,body)=>sum+body.mass,0);
+  const mean=[0,1,2].map(i=>active.reduce((sum,body)=>sum+body.mass*body.v[i],0)/mass);
+  let energy=0;
+  for (let i=0;i<active.length;i++) {
+    const a=active[i];
+    const relative=difference(a.v,mean);
+    energy+=.5*a.mass*dot(relative,relative);
+    for (let j=i+1;j<active.length;j++) {
+      const b=active[j];
+      const r=magnitude(difference(a.p,b.p));
+      if (!(r>0)) return null;
+      energy-=g*a.mass*b.mass/r;
+    }
+  }
+  const unit=1e24*(AU_KM*1000/86400)**2;
+  return energy*unit;
 }

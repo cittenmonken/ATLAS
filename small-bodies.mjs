@@ -1,5 +1,7 @@
+import {jplSmallBodies} from './jpl-small-bodies.mjs';
+
 // Epoch JD TDB and elements [a(au),e,i,node,periapsis,M,n(deg/day)]. Data sources are in README.
-export const smallBodies = [
+const featured = [
   {"id":"ceres","name":"ケレス","en":"Ceres","group":"dwarf","color":"#aebdc4","size":4,"number":1,"epoch":2461200.5,"orbit":[2.77,0.0797,10.6,80.2,73.3,274,0.214]},
   {"id":"eris","name":"エリス","en":"Eris","group":"dwarf","color":"#d5dbf3","size":5,"number":136199,"epoch":2461200.5,"orbit":[67.9,0.438,43.9,36,151,212,0.00176]},
   {"id":"haumea","name":"ハウメア","en":"Haumea","group":"dwarf","color":"#b6c6f3","size":5,"number":136108,"epoch":2461200.5,"orbit":[43.1,0.194,28.2,122,241,223,0.00349]},
@@ -15,5 +17,26 @@ export const smallBodies = [
   {"id":"eros","name":"エロス","en":"Eros","group":"asteroid","color":"#c4b4a5","size":3,"number":433,"epoch":2461200.5,"orbit":[1.458244,0.222878,10.82855,304.26797,178.91814,62.51145,0.5597150425430125]},
   {"id":"bennu","name":"ベンヌ","en":"Bennu","group":"asteroid","color":"#c4b4a5","size":3,"number":101955,"epoch":2460000.5,"orbit":[1.125996,0.203719,6.0339,1.9973,65.3366,162.57668,0.8249108285043504]},
   {"id":"ryugu","name":"リュウグウ","en":"Ryugu","group":"asteroid","color":"#bdab9e","size":3,"number":162173,"epoch":2461200.5,"orbit":[1.19,0.191,5.87,251,212,62.3,0.758]},
-  {"id":"itokawa","name":"イトカワ","en":"Itokawa","group":"asteroid","color":"#d1bda5","size":3,"number":25143,"epoch":2461200.5,"orbit":[1.32,0.28,1.62,69.1,163,171,0.647]}
+  {"id":"itokawa","name":"イトカワ","en":"Itokawa","group":"asteroid","color":"#d1bda5","size":3,"number":25143,"epoch":2461200.5,"orbit":[1.32,0.28,1.62,69.1,163,171,0.647]},
+  // Illustrative JPL element-table snapshots. MJD converted to JD; n from the two-body period.
+  ...[
+    ['juno','ジュノー','Juno',3,55400,2.6700912,.25498122,12.98211,169.91138,248.10807,32.0960832],
+    ['1927-la','1927 LA','1927 LA',null,25051,3.3440715,.33361827,17.63150,191.71742,341.10951,45.7201727],
+    ['1935-uz','1935 UZ','1935 UZ',null,28097,2.1575113,.25129007,4.75775,134.51847,281.18859,342.3961099],
+    ['a-2018-v3','A/2018 V3','A/2018 V3',null,58643,121.4442887,.98897009,164.97713,308.65536,3.49875,359.9324692]
+  ].map(([id,name,en,number,epoch,a,e,i,node,w,m])=>({
+    id,name,en,number,group:a>30?'outer':'asteroid',size:3,color:'#c4ac97',epoch:epoch+2400000.5,
+    orbit:[a,e,i,node,w,m,.9856076686/a**1.5]
+  }))
 ];
+
+const existing=new Set(featured.map(body=>String(body.number ?? body.name)));
+const extra=jplSmallBodies.filter(([designation])=>!existing.has(designation))
+  .map(([designation,name,type,epoch,...orbit])=>({
+    id:'sbdb-'+designation.toLowerCase().replace(/[^a-z0-9]+/g,'-'),designation,
+    name:name ? designation+' '+name : designation,
+    en:name ?? designation,number:/^\d+$/.test(designation) ? Number(designation) : null,
+    group:type==='TNO'?'outer':'asteroid',orbitClass:type,epoch,orbit,
+    size:3,color:type==='TNO'?'#aeb9dd':'#c4ac97',catalogOnly:true
+  }));
+export const smallBodies=[...featured,...extra];

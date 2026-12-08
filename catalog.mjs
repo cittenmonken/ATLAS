@@ -1,8 +1,9 @@
-import {DAY,TAU,orbitPoint,position} from './orbits.mjs';
+import {daysFromTdbEpoch} from './time-scale.mjs';
+import {DAY,TAU,orbitPoint,position} from './orbits.mjs?v=observations1';
 import {eclipticDirection} from './zodiac.mjs?v=catalog1';
-import {moons} from './moons.mjs';
-export {moons} from './moons.mjs';
-export {smallBodies} from './small-bodies.mjs?v=aligned1';
+import {moons} from './moons.mjs?v=observations1';
+export {moons} from './moons.mjs?v=observations1';
+export {smallBodies} from './small-bodies.mjs?v=observations1';
 
 export const KM_PER_AU = 149597870.7;
 const RAD = Math.PI/180;
@@ -27,8 +28,9 @@ export function poleBasis(pole) {
 
 const systemData = {
   jupiter:{radius:69911, bands:[[89400,123000,.12],[123000,128940,.62],[128940,181350,.13],[181350,221900,.08]],tone:[.67,.56,.44]},
-  saturn:{radius:58232,bands:[[67000,74490,.30],[74490,91980,.51],[91980,117500,.92],
-    [122050,133540,.75],[133865,136505,.70],[136540,136770,.61],[140034,140414,.41]],tone:[.85,.74,.58]},
+  saturn:{radius:58232,bands:[[66900,74510,.06],[74658,91975,.29],[91975,117507,.91],
+    [117507,122340,.075],[122340,133410,.68],[133735,136487,.62],
+    [136527,136780,.58],[139800,139870,.36]],tone:[.86,.78,.67]},
   uranus:{radius:25362,bands:[[41836,41838,.44],[42233,42235,.48],[42570,42572,.46],
     [44713,44723,.57],[45655,45667,.57],[47175,47177,.40],[47625,47629,.55],
     [48296,48304,.48],[50023,50025,.35],[51101,51197,.78],[65400,69200,.12],[89200,106200,.06]],tone:[.54,.60,.65]},
@@ -42,7 +44,7 @@ export const forHost = id => moons.filter(moon => moon.host === id);
 
 export function smallOrbit(body,time) {
   const [a,e,i,node,w,m,n] = body.orbit;
-  const days = time/DAY+2440587.5-body.epoch;
+  const days = daysFromTdbEpoch(time,body.epoch);
   return {a,e,inclination:i*RAD,node:node*RAD,periapsis:w*RAD,meanAnomaly:degrees(m+n*days)*RAD};
 }
 

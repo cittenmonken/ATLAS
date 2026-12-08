@@ -110,9 +110,13 @@ void main() {
     float width = uRingBand.y-uRingBand.x;
     float edge = smoothstep(uRingBand.x,uRingBand.x+width*.12,r)
       *(1.0-smoothstep(uRingBand.y-width*.12,uRingBand.y,r));
-    float granular = .76+.11*sin(r*61.0)+.08*sin(r*135.0);
+    float angular = atan(vPosition.y,vPosition.x);
+    float radial = .83+.07*sin(r*132.0)+.06*sin(r*357.0)+.04*sin(r*720.0);
+    float grains = mix(.94,1.0,noise(vec3(r*320.0,angular*110.0,1.0)));
+    float granular = radial*grains;
     float shadow = step(dot(vPosition,uLight),0.0)*(1.0-smoothstep(.93,1.02,length(cross(vPosition,uLight))));
-    gl_FragColor = vec4(uRingColor*granular*(1.0-.92*shadow),edge*uRingBand.z);
+    float sunlight = step(.5,length(uLight));
+    gl_FragColor = vec4(uRingColor*granular*mix(.09,1.0-.92*shadow,sunlight),edge*uRingBand.z);
     if (gl_FragColor.a < .015) discard;
     return;
   }
