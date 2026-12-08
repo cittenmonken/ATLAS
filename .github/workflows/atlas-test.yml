@@ -1,0 +1,19 @@
+name: Verify ATLAS interactions
+on:
+  push:
+    branches: [atlas-browser-verification]
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test physics, data and browser UI
+        run: |
+          node --test tests/observatory.test.mjs
+          npm install --no-save --no-package-lock playwright
+          npx playwright install --with-deps chromium webkit
+          python3 -m http.server 8000 > /tmp/atlas-http.log 2>&1 &
+          node .atlas-browser-verify.mjs
