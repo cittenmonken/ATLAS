@@ -19,7 +19,7 @@ jobs:
               {'sb-ns':'u','sb-group':'neo','limit':'70','sort':'H'},
               {'sb-class':'TNO','limit':'40','sort':'H'},
               {'sb-class':'TJN','limit':'30','sort':'H'}]:
-              url=base+urllib.parse.urlencode({'fields':fields,'sb-kind':'a',**filters},safe=',')
+              url=base+urllib.parse.urlencode({'fields':fields,'sb-kind':'a','full-prec':'true',**filters},safe=',')
               with urllib.request.urlopen(url,timeout=30) as response:
                   page=json.load(response)
               assert page['fields']==fields.split(','), page
