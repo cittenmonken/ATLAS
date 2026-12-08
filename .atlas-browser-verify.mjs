@@ -4,6 +4,7 @@ const origin='http://127.0.0.1:8000/';
 for (const engine of [chromium,webkit]) {
   const browser=await engine.launch();
   const page=await browser.newPage({viewport:{width:390,height:844},hasTouch:true,isMobile:true});
+  page.setDefaultTimeout(8000);
   const errors=[];
   page.on('pageerror',error=>errors.push(error.message));
   await page.goto(origin);
@@ -34,7 +35,7 @@ for (const engine of [chromium,webkit]) {
   const today=await page.locator('#today').boundingBox();
   assert.ok(playingRow.x+playingRow.width<today.x);
   const opened=await row.boundingBox();
-  await drag(30,opened.y+32,0,300);
+  await drag(30,opened.y+32,0,page.viewportSize().height-12-opened.y-32);
   await sheet.locator('#sheet-close').waitFor({state:'hidden'});
   await page.setViewportSize({width:1024,height:768});
   await page.waitForTimeout(400);

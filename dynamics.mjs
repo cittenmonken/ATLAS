@@ -138,6 +138,7 @@ function interact(state,a,b,at,normal,forceContact=false) {
   else survivor.radius = radius*Math.cbrt(1-ejected);
   if (survivor.id === 'sun') stellarMassChanged(state,oldMass);
   removed.active = false;
+  if (removed.id==='sun' && state.stellar) state.stellar.finished=true;
   removed.mergedInto = survivor.id;
   removed.outcome = ejected ? 'fragmentation' : blackHole ? 'capture' : 'collision';
   if (ejected) addDebris(state,center,velocity,normal,totalMass*ejected,radiusAu,Math.min(speed*.45,escape*1.3),at);

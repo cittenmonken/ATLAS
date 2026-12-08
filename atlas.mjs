@@ -1296,7 +1296,8 @@ function draw() {
     drawBlastFront(context,experiment?.blast,experiment?.elapsed,axes,point => project(point,axes));
   }
 
-  const sunPosition = getState(sun)?.p ?? [0,0,0];
+  const sunState=getState(sun);
+  const sunPosition=sunState?.kind==='black-hole' ? null : bodyVector(sun);
   const shown = focus ? [selected] : [
     ...(showPlanets ? bodies : []),
     ...createdBodies.values(),
@@ -1331,8 +1332,8 @@ function draw() {
     if (custom?.active === false) return [];
     const vector = bodyVector(body);
     if (!vector) return [];
-    const sunlight = vector.map((component,i) => sunPosition[i]-component);
-    const distance = Math.hypot(...sunlight);
+    const sunlight = sunPosition && sunPosition.map((component,i)=>component-vector[i]);
+    const distance = sunlight ? Math.hypot(...sunlight) : 0;
     const pos = focus
       ? projectDisplay([0,0,0],axes,target,zoom,width,height,viewFrame)
       : project(vector, axes);
@@ -1347,7 +1348,7 @@ function draw() {
     if (pos.x+clip < 0 || pos.x-clip > width || pos.y+clip < 0 || pos.y-clip > height) return [];
     return [{
       body,...pos,size,marker,kind:custom?.kind,name:bodyName(body.id),index:stellarRenderId[custom?.kind] ?? bodyRenderIndex(body),axes,spinAngle:renderSpin(time,spinDays(body,custom)),
-      light:distance ? sunlight.map(value => value/distance) : [0,0,1]
+      light:distance ? sunlight.map(value=>value/distance) : [0,0,0]
     }];
   }).sort((a,b) => a.depth-b.depth);
 
@@ -1487,7 +1488,9 @@ function details(reference) {
   }
   const custom = getState(selected);
   const active = custom?.active !== false;
-  const current = custom && active ? instantaneous(custom,getState(sun),gravityOf(environment.constants)) : null;
+  const realSun=getState(sun);
+  const primary=custom && active ? (realSun?.active ? realSun : strongestPrimary(custom)) : null;
+  const current=primary ? instantaneous(custom,primary,gravityOf(environment.constants)) : null;
   const observingOrbit = selected.group && experiment ? smallOrbit(selected,time) : reference?.elements;
   const coords = current?.p ?? (selected.group && experiment ? position(observingOrbit) : reference?.position) ?? [0,0,0];
   const props = custom ?? observationalPhysical(selected.id);
@@ -1496,11 +1499,11 @@ function details(reference) {
   const ecc = current ? current.eccentricity : base?.e;
   const sec = spinDays(selected,custom);
   const period = selected === sun ? null : selected.group ? 360/selected.orbit[6] : orbitalPeriod(axis,
-    (getState(sun)?.mass ?? physical.sun.mass)+(props?.mass ?? 0),environment.constants);
+    (primary?.mass ?? physical.sun.mass)+(props?.mass ?? 0),environment.constants);
   const distance = Math.hypot(...coords);
   const gravity = surfaceGravity(props,environment.constants);
   const text = {
-    radius:active?distance.toFixed(5)+' au':'—',
+    radius:active && realSun?.active!==false ? distance.toFixed(5)+' au' : '—',
     axis:active&&axis!=null?axis.toFixed(5)+' au':'—',
     eccentricity:active&&ecc!=null?ecc.toFixed(5):'—',
     gravity:active&&gravity!=null?gravity.toPrecision(4)+' m/s²':'—',
@@ -1520,7 +1523,7 @@ function details(reference) {
       : bodyName(custom.mergedInto)+'との衝突で吸収されました。');
   } else if (current) {
     fieldValue('estimate',selected === sun?'重力実験 · '+bodyName('sun')
-      :'重力実験 · 瞬間軌道 · 相対速度 '+(current.speed*AU_KM/86400).toFixed(2)+' km/s');
+      :'重力実験 · '+bodyName(primary.id)+'を基準とした瞬間軌道 · 相対速度 '+(current.speed*AU_KM/86400).toFixed(2)+' km/s');
   } else {
     const error=nominalErrors(selected,time);
     fieldValue('estimate',reference?.ephemeris?'NASA/JPL Horizons · 位置・速度を補間':selected.group?groupNames[selected.group]+' · 二体近似の観測値':base
@@ -1965,7 +1968,8 @@ function updateEnvironment() {
     ? primary && moonVector(moonSelection)?.map((x,i)=>x/AU_KM+primary[i])
     : bodyVector(selected);
   const distance=selectedPosition && center ? Math.hypot(...selectedPosition.map((x,i)=>x-center[i])) : 0;
-  const temperature=equilibriumTemperature(environment.temperature,distance,getState(sun)?.kind!=='black-hole',environment.constants.radiation);
+  const temperature=!center && selectedPosition ? environment.temperature
+    : equilibriumTemperature(environment.temperature,distance,getState(sun)?.kind!=='black-hole',environment.constants.radiation);
   const name=moonSystem && moonSelection ? moonSelection.name : bodyName(selected.id);
   fieldValue('environment-equilibrium',temperature!==null
     ? name+'の推定平衡温度 '+temperature.toFixed(1)+' K'
@@ -1975,7 +1979,7 @@ function updateEnvironment() {
 const constantFields = Object.keys(PHYSICAL_CONSTANTS);
 const calculationMessages = {
   bounds:'温度は0〜3000 K、密度は0〜0.001 kg/m³、各定数は標準値の10⁻⁶〜10⁶倍の範囲で指定してください。入力前の状態から再開できます。',
-  relativity:'天体の速度が設定した光速の30%に達しました。ニュートン力学の近似範囲を超えるため、一時停止しました。光速を上げるか引力を下げると再開できます。',
+  relativity:'天体の速度が設定した光速の30%に達しました。ニュートン力学の近似範囲を超えるため、一時停止しました。初速度を下げるか、質量や天体間の距離を調整してください。',
   'non-finite':'この条件では有効な数値を保てませんでした。最後に計算できた状態で停止しました。定数や天体の設定を戻して再開できます。',
   budget:'指定した進行倍率に計算が追いつきませんでした。最後に計算できた状態で停止しました。倍率を下げるか、定数や天体の設定を調整してください。'
 };
@@ -3091,7 +3095,8 @@ function finishSheetDrag(id, y, complete) {
   clearSheetDrag();
   if (hold) {
     const visibleHeight=!sheetOpen && delta<0 ? Math.min(max,Math.max(height,min+100)) : height;
-    setSheet(visibleHeight>min+7,visibleHeight>=max-5 ? undefined : visibleHeight);
+    const closeThreshold=delta>0 ? 19 : 7;
+    setSheet(visibleHeight>min+closeThreshold,visibleHeight>=max-5 ? undefined : visibleHeight);
   }
 }
 
@@ -3100,9 +3105,10 @@ handle.addEventListener('click', event => {
   suppressClick = false;
 });
 for (const button of [sheetClose,sheetBackdrop]) {
-  button.addEventListener('click',()=>{
-    setSheet(false);
+  button.addEventListener('click',event=>{
+    const swipeClick=button===sheetClose && suppressClick && event.detail>0;
     suppressClick=false;
+    if (!swipeClick) setSheet(false);
   });
 }
 
@@ -3117,7 +3123,10 @@ sheetHeader.addEventListener('pointerdown', event => {
   suppressClick = false;
   const side = Boolean(wideScreen?.matches);
   if (!side && !beginSheetDrag(event.pointerId,event.clientY)) return;
-  headerPointer = {id:event.pointerId,x:event.clientX,y:event.clientY,side,axis:null};
+  // Keep the original target so button clicks and the full drag both survive leaving the header.
+  const captureTarget=event.target;
+  headerPointer = {id:event.pointerId,x:event.clientX,y:event.clientY,side,axis:null,captureTarget};
+  captureTarget.setPointerCapture?.(event.pointerId);
 });
 sheetHeader.addEventListener('pointermove', event => {
   if (headerPointer?.id !== event.pointerId) return;
@@ -3128,7 +3137,6 @@ sheetHeader.addEventListener('pointermove', event => {
     if (Math.max(Math.abs(dx),Math.abs(dy))<5) return;
     if (!side && Math.abs(dx)>Math.abs(dy)) return;
     headerPointer.axis=side && Math.abs(dx)>Math.abs(dy) ? 'x' : 'y';
-    sheetHeader.setPointerCapture(event.pointerId);
   }
   if (!side) {
     moveSheetDrag(event.pointerId,event.clientY);
@@ -3138,11 +3146,10 @@ sheetHeader.addEventListener('pointermove', event => {
   sheet.dataset.dragging='';
   sheet.style.setProperty('--sheet-shift',Math.max(0,Math.min(96,sheetOpen ? closingDistance : 34+closingDistance))+'px');
 });
-for (const type of ['pointerup','pointercancel','lostpointercapture','pointerleave']) {
+for (const type of ['pointerup','pointercancel','lostpointercapture']) {
   sheetHeader.addEventListener(type,event=>{
-    // Transferring iOS implicit capture from a child dispatches a bubbling loss on that child.
-    if (headerPointer?.id !== event.pointerId || event.target!==sheetHeader && type==='lostpointercapture'
-      || type==='pointerleave' && headerPointer.axis) return;
+    if (headerPointer?.id!==event.pointerId
+      || type==='lostpointercapture' && event.target!==headerPointer.captureTarget) return;
     const {x,y,side,axis}=headerPointer;
     headerPointer=undefined;
     const complete=type==='pointerup';

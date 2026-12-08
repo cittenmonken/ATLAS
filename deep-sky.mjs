@@ -36,11 +36,11 @@ const photos={
   hip32349:['heic0516a','NASA, ESA, H. Bond (STScI) and M. Barstow (University of Leicester)'],
   m1:['heic0515a','NASA, ESA and Allison Loll/Jeff Hester (Arizona State University); acknowledgment: Davide De Martin (ESA/Hubble)'],
   m13:['opo0840a','NASA, ESA, and the Hubble Heritage Team (STScI/AURA)'],
-  m31:['heic1502a','NASA, ESA, J. Dalcanton, B. F. Williams, L. C. Johnson (University of Washington), the PHAT team, and R. Gendler'],
-  m42:['heic0601a','NASA, ESA, M. Robberto (STScI/ESA) and the Hubble Space Telescope Orion Treasury Project Team'],
+  m31:['heic1502a','NASA, ESA, J. Dalcanton (University of Washington, USA), B. F. Williams (University of Washington, USA), L. C. Johnson (University of Washington, USA), the PHAT team, and R. Gendler'],
+  m42:['heic0601a','NASA, ESA, M. Robberto (Space Telescope Science Institute/ESA) and the Hubble Space Telescope Orion Treasury Project Team'],
   m51:['heic0506a','NASA, ESA, S. Beckwith (STScI), and the Hubble Heritage Team (STScI/AURA)'],
   m57:['heic1310a','NASA, ESA, and C. Robert O’Dell (Vanderbilt University)'],
-  m82:['heic0604a','NASA, ESA, and the Hubble Heritage Team (STScI/AURA); acknowledgment: J. Gallagher, M. Mountain and P. Puxley']
+  m82:['heic0604a','NASA, ESA, and the Hubble Heritage Team (STScI/AURA); acknowledgment: J. Gallagher (University of Wisconsin), M. Mountain (STScI) and P. Puxley (NSF)']
 };
 
 export function deepSkyCatalog(stars) {

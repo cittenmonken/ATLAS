@@ -115,7 +115,8 @@ void main() {
     float grains = mix(.94,1.0,noise(vec3(r*320.0,angular*110.0,1.0)));
     float granular = radial*grains;
     float shadow = step(dot(vPosition,uLight),0.0)*(1.0-smoothstep(.93,1.02,length(cross(vPosition,uLight))));
-    gl_FragColor = vec4(uRingColor*granular*(1.0-.92*shadow),edge*uRingBand.z);
+    float sunlight = step(.5,length(uLight));
+    gl_FragColor = vec4(uRingColor*granular*mix(.09,1.0-.92*shadow,sunlight),edge*uRingBand.z);
     if (gl_FragColor.a < .015) discard;
     return;
   }
