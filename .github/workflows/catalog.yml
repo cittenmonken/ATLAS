@@ -1,0 +1,35 @@
+name: Collect JPL small-body catalog
+on:
+  push:
+    branches: [atlas-jpl-catalog-snapshot]
+permissions: {}
+jobs:
+  catalog:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Retrieve public orbital elements
+        run: |
+          python3 - <<'PY'
+          import json, urllib.request, urllib.parse, time
+          base = 'https://ssd-api.jpl.nasa.gov/sbdb_query.api?'
+          fields='pdes,name,a,e,i,om,w,ma,epoch,n,class'
+          rows={}
+          for filters in [
+              {'sb-ns':'n','sb-class':'MBA','limit':'90','sort':'H'},
+              {'sb-ns':'u','sb-group':'neo','limit':'70','sort':'H'},
+              {'sb-class':'TNO','limit':'40','sort':'H'},
+              {'sb-class':'TJN','limit':'30','sort':'H'}]:
+              url=base+urllib.parse.urlencode({'fields':fields,'sb-kind':'a',**filters},safe=',')
+              with urllib.request.urlopen(url,timeout=30) as response:
+                  page=json.load(response)
+              assert page['fields']==fields.split(','), page
+              for row in page['data']:
+                  if any(value is None for value in row[2:10]):
+                      continue
+                  rows[row[0]]=row
+              time.sleep(1)
+          for row in rows.values():
+              print('ATLAS_ORBIT '+json.dumps(row,ensure_ascii=True,separators=(',',':')))
+          assert len(rows)>100
+          print('ATLAS_CATALOG_COUNT',len(rows))
+          PY
