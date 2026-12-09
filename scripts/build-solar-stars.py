@@ -52,6 +52,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("parts", nargs=2, type=Path)
     parser.add_argument("--output", type=Path, default=Path("athyg-v32-solar.txt"))
+    parser.add_argument("--positions", type=Path, default=Path("athyg-v32-local.bin"),
+                        help="Big-endian distance (0.01 pc) and AT-HYG ID for each backdrop row")
     args = parser.parse_args()
     stars = heapq.nsmallest(COUNT, read_stars(args.parts))
     if len(stars) != COUNT or len({star[1] for star in stars}) != COUNT:
@@ -70,6 +72,11 @@ def main():
         "\n".join(textwrap.wrap(base64.b64encode(binary).decode("ascii"), 120)) + "\n",
         encoding="ascii",
     )
+    positions = struct.Struct(">HI")
+    args.positions.write_bytes(b"".join(
+        positions.pack(round(distance * 100), identifier)
+        for distance, identifier, *_ in stars
+    ))
     distances = [star[0] for star in stars]
     print(f"{len(stars):,} stars, {min(distances):g}–{max(distances):g} pc; "
           f"magnitude {stars[-1][4]:g}–{stars[0][4]:g}")
