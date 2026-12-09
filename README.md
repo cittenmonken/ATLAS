@@ -125,3 +125,9 @@ Horizonsの収録範囲外では [NASA/JPLの近似軌道要素 Table 1](https:/
 - ISSの軌道は [NASAの概説](https://eol.jsc.nasa.gov/Tools/orbitTutorial.htm) を元にしたモデルです。位相や昇交点は模式値です。土星の主な環の半径は [NASA NSSDCA](https://nssdc.gsfc.nasa.gov/planetary/factsheet/satringfact.html) を参照しています。
 
 宇宙遊泳でブラックホールを指定すると、半径を非回転のシュワルツシルト半径とします。潮汐破壊のおおよその距離を使い、破壊された天体の質量は簡略モデルとして即時加算します。潮汐破壊半径が天体内部にある小さなブラックホールが表面へ達した場合は、内部の密度構造と降着を計算できないため一時停止します。実験の軌道はニュートン力学で計算し、一般相対論による近接軌道、降着流、恒星内部構造の時間発展は扱いません。主天体の初速度には円軌道の二体近似を選べます。
+
+### 地球視点・星空の追加恒星カタログ
+
+- 出典は David Nash / Astronexus の [HYG Database v4.1](https://github.com/astronexus/HYG-Database/tree/3bf37f4b2d5460e1278286320d1d62fab9b493c1/hyg)（2026年12月9日取得）です。加工済みの `hyg-v41-sky.txt` は [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) です。太陽と収録済みのHIP番号、重複HIP番号を除き、見かけのV等級が明るい順に10万件を収録しました（元データで0.96〜9.8等）。
+- J2000の赤経・赤緯はそれぞれ16ビットに量子化、V等級は0.1等刻み、B−V色指数は5段階（未収録は別色）に変換しました。距離と固有運動は使いません。地球視点では地平線・昼・薄明の描画に従い、暗い星もディスプレイで識別できる明るさで表示します。
+- 追加した球状星団の距離は [Harris 1996 (2010 edition), AJ 112, 1487](https://physics.mcmaster.ca/Fac_Harris/mwgc.dat) の太陽からの距離を100光年単位に丸めています。M6は [NASA APOD](https://science.nasa.gov/image-article/apod-2025-july-19-messier-6/)、M7・M11・M16は [NASA Hubble Messier Catalog](https://science.nasa.gov/mission/hubble/science/explore-the-night-sky/hubble-messier-catalog/) の概算値です。距離がある天体は3Dビューで空間座標を使い、方向だけ収録した天体は星空・地球視点で表示します。

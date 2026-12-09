@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
+import {readFileSync} from 'node:fs';
 import {advance,AU_KM,G,mechanicalEnergy,physical,schwarzschildRadius} from '../dynamics.mjs';
 import {circularVelocity} from '../playground.mjs';
 import {smallBodies} from '../small-bodies.mjs';
 import {constellations} from '../zodiac.mjs';
 import {observedStars} from '../observed-stars.mjs';
 import {deepSkyCatalog} from '../deep-sky.mjs';
+import {decodeFaintStars,faintStarCount} from '../faint-stars.mjs';
 import {solveKepler} from '../orbits.mjs';
 import {daysFromTdbEpoch} from '../time-scale.mjs';
 
@@ -75,8 +77,23 @@ test('validated observation catalogs retain dark-sky geometry and JPL designatio
   const sky=deepSkyCatalog([]);
   assert.equal(sky.filter(entry=>/^m\d+$/.test(entry.id)).length,110);
   assert.ok(sky.find(entry=>entry.id==='m42').photo.image.startsWith('https://cdn.esahubble.org/'));
-  assert.equal(sky.find(entry=>entry.id==='m2').vector,null);
+  assert.equal(sky.find(entry=>entry.id==='m2').distance,37500);
+  assert.ok(Math.abs(Math.hypot(...sky.find(entry=>entry.id==='m4').vector)-7200)<1e-8);
+  assert.equal(sky.find(entry=>entry.id==='m3').distance,33300);
+  assert.equal(sky.find(entry=>entry.id==='m40').vector,null);
   assert.equal(new Set(smallBodies.map(body=>body.id)).size,smallBodies.length);
   assert.ok(smallBodies.filter(body=>body.catalogOnly).length>200);
   assert.ok(smallBodies.some(body=>body.catalogOnly && body.designation==='2010 MY112' && !body.number));
+});
+
+test('the bundled HYG catalog decodes 100,000 valid, normalized star directions',()=>{
+  const encoded=readFileSync(new URL('../hyg-v41-sky.txt',import.meta.url),'ascii');
+  const {vectors,styles}=decodeFaintStars(encoded);
+  assert.equal(faintStarCount,100_000);
+  assert.equal(vectors.length,3*faintStarCount);
+  assert.equal(styles.length,faintStarCount);
+  for (let i=0;i<vectors.length;i+=3) {
+    assert.ok(Math.abs(Math.hypot(vectors[i],vectors[i+1],vectors[i+2])-1)<1e-6);
+  }
+  assert.throws(()=>decodeFaintStars('AAAA'),/catalog length/);
 });
