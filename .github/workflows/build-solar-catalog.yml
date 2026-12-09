@@ -1,0 +1,24 @@
+name: Build AT-HYG solar catalog
+on:
+  push:
+    branches: [codex/atlas-solar-catalog]
+permissions:
+  contents: read
+jobs:
+  catalog:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Pack the solar star catalog
+        run: |
+          source=https://raw.githubusercontent.com/astronexus/ATHYG-Database/650346e2bc57f664eb411bc5f44ffd94b8006af2/data
+          for part in 1 2; do
+            curl --fail --silent --show-error --retry 3 -O "${source}/athyg_v32-${part}.csv.gz"
+          done
+          python3 scripts/build-solar-stars.py athyg_v32-1.csv.gz athyg_v32-2.csv.gz
+          sha256sum athyg-v32-solar.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: atlas-at-hyg-solar
+          path: athyg-v32-solar.txt
+          if-no-files-found: error
