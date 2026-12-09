@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {readFileSync} from 'node:fs';
+import {createHash} from "node:crypto";
+import {galacticFrame,GALAXY_UNIT_PC,SUN_HEIGHT_PC} from "../galactic-frame.mjs";
+import {decodeLocalStars,starInSky} from "../local-stars.mjs";
 import {advance,AU_KM,G,mechanicalEnergy,physical,schwarzschildRadius} from '../dynamics.mjs';
 import {circularVelocity} from '../playground.mjs';
 import {smallBodies} from '../small-bodies.mjs';
@@ -135,4 +138,47 @@ test('the default solar camera can frame the Sun and the inner Milky Way togethe
     assert.ok(band.visible && band.x>0 && band.x<width && band.y>frame.top && band.y<frame.bottom);
     assert.ok(Math.hypot(sun.x-band.x,sun.y-band.y)>20);
   }
+});
+
+test('the galactic frame preserves the camera projection and points from the Sun to the center',()=>{
+  const axes=camera(solarOverview.yaw,solarOverview.elevation);
+  const center=galacticDirection(0,0);
+  const ring=[.001,.002,-.003];
+  for (const phase of [0,.8,Math.PI,5.1]) {
+    const frame=galacticFrame(phase);
+    const diskCamera=frame.axes(axes);
+    const transformedCenter=frame.transform(center);
+    const sunDistance=Math.hypot(...frame.sun);
+    for (const axis of ['right','up','front']) {
+      assert.ok(Math.abs(dot(center,axes[axis])-dot(transformedCenter,diskCamera[axis]))<1e-12);
+      assert.ok(Math.abs(dot(ring,axes[axis])-dot(frame.transform(ring),diskCamera[axis]))<1e-12);
+    }
+    assert.ok(Math.abs(frame.sun[2]*GALAXY_UNIT_PC-SUN_HEIGHT_PC)<1e-12);
+    assert.ok(Math.hypot(...transformedCenter.map((x,i)=>x+frame.sun[i]/sunDistance))<1e-12);
+    assert.ok(Math.hypot(...frame.inverse(frame.transform(ring)).map((x,i)=>x-ring[i]))<1e-12);
+  }
+});
+
+test('AT-HYG distance records match all 150,000 directions and unique catalog IDs',()=>{
+  const encoded=readFileSync(new URL('../athyg-v32-solar.txt',import.meta.url),'ascii');
+  const bytes=readFileSync(new URL('../athyg-v32-local.bin',import.meta.url));
+  assert.equal(createHash('sha256').update(bytes).digest('hex'),'fc55c6a17a993f9a034afa81f1db250db1e902673ab1cac65cf3313a4bbd485c');
+  const {vectors}=decodeFaintStars(encoded,solarStarCount,14);
+  const {ids,distances,positions}=decodeLocalStars(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),vectors);
+  assert.equal(new Set(ids).size,solarStarCount);
+  let low=Infinity,high=0;
+  for (let i=0;i<distances.length;i++) {
+    low=Math.min(low,distances[i]);high=Math.max(high,distances[i]);
+    const j=i*3;
+    assert.ok(Math.abs(Math.hypot(positions[j],positions[j+1],positions[j+2])-distances[i])<.00003);
+  }
+  assert.ok(Math.abs(low-4.97)<1e-5);
+  assert.ok(high>=184.32 && high<=184.35);
+  const axes=camera(solarOverview.yaw,solarOverview.elevation);
+  const j=vectors.findIndex((_,i)=>i%3===0 && dot(vectors.subarray(i,i+3),axes.front)<-.99);
+  assert.ok(j>=0);
+  const vector=vectors.subarray(j,j+3), focal=200, cx=195, cy=420;
+  const forward=-dot(vector,axes.front);
+  const point={x:cx+focal*dot(vector,axes.right)/forward,y:cy-focal*dot(vector,axes.up)/forward};
+  assert.equal(starInSky(vectors,axes,{cx,cy,focal},point),j/3);
 });

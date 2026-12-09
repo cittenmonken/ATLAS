@@ -1,5 +1,6 @@
 import {galacticDirection} from './observer.mjs?v=galaxy1';
 import {dot} from './space.mjs?v=aligned1';
+import {solarPlaneTilt} from './galactic-frame.mjs?v=1';
 
 const galacticCenter=galacticDirection(0,0);
 const galacticRotation=galacticDirection(Math.PI/2,0);
@@ -14,7 +15,8 @@ export const solarOverview={
 
 export function milkyWayIntensity(longitude,latitude) {
   const innerGalaxy=Math.exp(-1.8*(longitude/.9)**2);
-  const band=latitude+.018*Math.sin(8*longitude)+.011*Math.sin(21*longitude);
+  const planeLatitude=Math.atan2(-Math.sin(solarPlaneTilt)*Math.cos(longitude),Math.cos(solarPlaneTilt));
+  const band=latitude-planeLatitude+.018*Math.sin(8*longitude)+.011*Math.sin(21*longitude);
   const haze=Math.exp(-.5*(band/(.16+.12*innerGalaxy))**2);
   const disk=Math.exp(-.5*((band-.05)/(.066+.042*innerGalaxy))**2);
   const dust=Math.exp(-.5*((band+.012*Math.sin(28*longitude))/.030)**2);

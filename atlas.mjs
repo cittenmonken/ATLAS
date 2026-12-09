@@ -1,7 +1,9 @@
+import {galacticFrame,GALAXY_UNIT_PC} from './galactic-frame.mjs?v=1';
+import {createLocalStarMap,decodeLocalStars,drawStellarSurface,starInSky} from './local-stars.mjs?v=1';
 import {daysFromTdbEpoch} from './time-scale.mjs';
 import {observedStars} from './observed-stars.mjs';
-import {createFaintStarLayer,decodeFaintStars,solarStarCount} from './faint-stars.mjs?v=2';
-import {createSolarMilkyWay,solarOverview} from './solar-milky-way.mjs?v=1';
+import {createFaintStarLayer,decodeFaintStars,solarStarCount} from './faint-stars.mjs?v=3';
+import {createSolarMilkyWay,solarOverview} from './solar-milky-way.mjs?v=2';
 import {deepSkyCatalog} from './deep-sky.mjs?v=sky-depth1';
 import {DEFAULT_OBSERVER,localObserver,observerAxes,sunAltitude,skyPeriod,horizonMask,galacticDirection,galaxyStars,galacticAngle,milkyWayGlow,SOLAR_RADIUS_KPC} from './observer.mjs?v=galaxy1';
 import {DEFAULT_ENVIRONMENT,PHYSICAL_CONSTANTS,equilibriumTemperature,modelIssue,validConstants,validEnvironment} from './environment.mjs?v=settings3';
@@ -74,7 +76,7 @@ let galaxyFrame=0;
 let galaxyPrevious;
 let deepSelection;
 let deepHits=[];
-const GALAXY_UNIT_PC=16000;
+let galaxySolarOffset=[0,0];
 const GALAXY_UNIT_LY=GALAXY_UNIT_PC*LIGHT_YEARS_PER_PC;
 const GALAXY_UNIT_AU=GALAXY_UNIT_LY*AU_PER_LIGHT_YEAR;
 const GALAXY_ZOOM_EXPONENT=2*Math.log(10);
@@ -127,14 +129,38 @@ const backgroundStars=stellarCatalog.filter(star=>!constellationHip.has(star.hip
 const solarStars={filename:'athyg-v32-solar.txt',count:solarStarCount,brightnessLimit:14};
 const nightStars={filename:'hyg-v41-sky.txt'};
 let solarMilkyWay;
+let localStars;
+let localStarMap;
+let localStarRequest;
+let localStarRetryAt=0;
+let localStarSelection;
+let localMapVisible=false;
+let catalogSkyView;
+function loadLocalStars() {
+  if (!solarStars.data) {loadBackgroundStars(solarStars);return;}
+  if (localStarRequest || localStars || Date.now()<localStarRetryAt) return;
+  localStarRequest=fetch(new URL('./athyg-v32-local.bin',import.meta.url)).then(response=>{
+    if (!response.ok) throw new Error('Star positions unavailable');
+    return response.arrayBuffer();
+  }).then(buffer=>{
+    localStars=decodeLocalStars(buffer,solarStars.data.vectors);
+    localStarMap=createLocalStarMap(localStars,solarStars.data.styles);
+    if (['solar','galaxy','stars'].includes(viewMode)) draw();
+  }).catch(()=>{
+    localStarRetryAt=Date.now()+30_000;
+  }).finally(()=>{
+    localStarRequest=undefined;
+  });
+}
 function loadBackgroundStars(catalog) {
   if (catalog.request || catalog.layer || Date.now()<(catalog.retryAt ?? 0)) return;
   catalog.request=fetch(new URL(catalog.filename,import.meta.url)).then(response=>{
     if (!response.ok) throw new Error('Star catalog unavailable');
     return response.text();
   }).then(data=>{
-    catalog.layer=createFaintStarLayer(decodeFaintStars(data,catalog.count,catalog.brightnessLimit));
-    if (catalog===solarStars ? viewMode==='solar' : viewMode==='earth' || viewMode==='sky') draw();
+    catalog.data=decodeFaintStars(data,catalog.count,catalog.brightnessLimit);
+    catalog.layer=createFaintStarLayer(catalog.data);
+    if (catalog===solarStars ? ['solar','stars','galaxy'].includes(viewMode) : viewMode==='earth' || viewMode==='sky') draw();
   }).catch(()=>{
     catalog.retryAt=Date.now()+30_000;
   }).finally(()=>{
@@ -153,14 +179,8 @@ const measuredStars = [...new Map([...nearbyStars,...catalogStars].filter(star=>
 ])).values()].map(star=>({star,vector:stellarPoint(stellarPosition(star))}));
 const deepObjects=deepSkyCatalog([...nearbyStars,...catalogStars]);
 const deepById=new Map(deepObjects.map(entry=>[entry.id,entry]));
-const galacticBasis=[galacticDirection(0,0),galacticDirection(Math.PI/2,0),galacticDirection(0,Math.PI/2)];
-const toGalaxy=vector=>[
-  -dot(vector,galacticBasis[0])/GALAXY_UNIT_LY,
-  -dot(vector,galacticBasis[1])/GALAXY_UNIT_LY,
-  dot(vector,galacticBasis[2])/GALAXY_UNIT_LY
-];
-const stellarNeighborhood=measuredStars.map(entry=>({star:entry.star,offset:toGalaxy(entry.vector.map(x=>x*STELLAR_UNIT_LY))}));
-const galaxyObjects=deepObjects.filter(entry=>entry.vector).map(entry=>({entry,offset:toGalaxy(entry.vector)}));
+const stellarNeighborhood=measuredStars.map(entry=>({star:entry.star,offset:entry.vector.map(value=>value*STELLAR_UNIT_LY/GALAXY_UNIT_LY)}));
+const galaxyObjects=deepObjects.filter(entry=>entry.vector).map(entry=>({entry,offset:entry.vector.map(value=>value/GALAXY_UNIT_LY)}));
 const featuredSmallBodies=smallBodies.filter(body=>!body.catalogOnly);
 function visibleSmallBodies() {
   return selected.catalogOnly ? [...featuredSmallBodies,selected] : featuredSmallBodies;
@@ -391,7 +411,7 @@ function drawObservedStars(axes,frame,focal,cutoff,opacity) {
   }
 }
 
-function drawSky(axes,background=false,opacity=1,view=solarView) {
+function drawSky(axes,background=false,opacity=1,view=solarView,solarBackdrop=background && viewMode==='solar',catalogOpacity=1) {
   const frame = background ? {...viewFrame,cx:view.cx,cy:view.cy} : viewFrame;
   const skyZoom = background ? view.focal/(Math.min(width,viewFrame.height)*.5) : zoom;
   const projectDirection = direction=>skyProjection(direction,axes,skyZoom,width,height,frame);
@@ -405,12 +425,12 @@ function drawSky(axes,background=false,opacity=1,view=solarView) {
   skyHits = [];
   context.save();
   const focal=Math.min(width,viewFrame.height)*.5*skyZoom;
-  const solarBackdrop=background && viewMode==='solar';
   const showCatalog=solarBackdrop ? get('solar-stars-visible').checked : !background && get('faint-stars-visible').checked;
-  if (showCatalog && (solarBackdrop || starsVisible)) {
+  if (showCatalog && catalogOpacity>.005 && (solarBackdrop || starsVisible)) {
     const catalog=solarBackdrop ? solarStars : nightStars;
     if (catalog.layer) {
-      context.globalAlpha=(solarBackdrop ? .96 : 1)*opacity;
+      if (solarBackdrop && catalogOpacity*opacity>.2) catalogSkyView={axes,view,frame};
+      context.globalAlpha=(solarBackdrop ? .96 : 1)*opacity*catalogOpacity;
       catalog.layer(context,axes,frame,focal,width,height);
     } else loadBackgroundStars(catalog);
   }
@@ -757,23 +777,36 @@ function drawDeepObjects(entries,projectObject,opacity=1) {
 
 function drawGalaxy(axes) {
   const previewZoom=solarPreviewZoom(zoom);
-  const skyOpacity=smooth(.12,CONNECT_SOLAR_ZOOM,previewZoom);
-  if (skyOpacity>0) {
-    const preview=solarCamera(previewZoom,width,height,viewFrame,[0,0]);
-    drawMilkyWay(axes,skyOpacity*.78,preview.focal/(Math.min(width,viewFrame.height)*.5));
-    drawSky(axes,true,skyOpacity,preview);
-  }
   const magnification=galaxyMagnification(zoom);
   const sunAngle=galacticAngle(SOLAR_RADIUS_KPC,galaxyTime);
+  const galaxy=galacticFrame(sunAngle);
+  const sunVector=galaxy.sun;
+  const diskAxes=galaxy.axes(axes);
   const radius=SOLAR_RADIUS_KPC/16;
-  const sunVector=[radius*Math.cos(sunAngle),radius*Math.sin(sunAngle),0];
-  const follow=smooth(1.7,5.0,magnification);
   const scaleLy=GALAXY_UNIT_LY/magnification;
+  const nearFrame={...viewFrame,
+    cx:viewFrame.cx+galaxySolarOffset[0]*smooth(.04,CONNECT_SOLAR_ZOOM,previewZoom),
+    cy:viewFrame.cy+galaxySolarOffset[1]*smooth(.04,CONNECT_SOLAR_ZOOM,previewZoom)};
+  const skyOpacity=1-smooth(.3,25,scaleLy);
+  const spatialStars=smooth(.7,22,scaleLy)*(1-smooth(1400,4000,scaleLy));
+  if (skyOpacity>.005) {
+    const preview=solarCamera(Math.max(.65,previewZoom),width,height,nearFrame,[0,0]);
+    context.save();
+    context.globalAlpha=skyOpacity;
+    drawSolarMilkyWay(axes,preview);
+    context.restore();
+    drawSky(axes,true,skyOpacity,preview,true,1-spatialStars);
+  }
+  const follow=smooth(1.7,5.0,magnification);
   const panWeight=smooth(.20,.55,scaleLy);
   const centerTarget=target.map((value,i)=>value*panWeight+sunVector[i]*follow);
-  const projectGalaxy=vector=>projectDisplay(vector,axes,centerTarget,magnification,width,height,viewFrame);
+  const projectGalaxy=vector=>projectDisplay(vector,diskAxes,centerTarget,magnification,width,height,nearFrame);
   const diskOpacity=1-smooth(5,40,magnification);
-  const localOpacity=smooth(6,35,magnification)*(1-smooth(.055,.32,solarPreviewZoom(zoom)));
+  const localOpacity=smooth(6,35,magnification)*(1-smooth(.055,.32,previewZoom));
+  if (spatialStars>.025 && get('solar-stars-visible').checked) {
+    const centerPc=galaxy.inverse(centerTarget.map((component,i)=>component-sunVector[i])).map(value=>value*GALAXY_UNIT_PC);
+    drawLocalStarMap(axes,centerPc,nearFrame,pixelsPerUnit(width,height,magnification,nearFrame)/GALAXY_UNIT_PC,spatialStars);
+  }
   const center=projectGalaxy([0,0,0]);
   if (diskOpacity>.005) {
     context.save();
@@ -792,6 +825,11 @@ function drawGalaxy(axes) {
       context.fillRect(mark.x,mark.y,star.size,star.size);
     }
     drawEllipse({center:[0,0,0],major:[radius,0,0],minor:[0,radius,0]},projectGalaxy,'#edc87966',1);
+    if (center.x>=12 && center.x<width-70 && center.y>=nearFrame.top && center.y<nearFrame.bottom) {
+      context.font='600 11px system-ui';
+      context.fillStyle='#f0d5ae';
+      context.fillText('銀河中心',center.x+8,center.y-8);
+    }
     context.restore();
   }
   if (localOpacity>.01) {
@@ -800,7 +838,7 @@ function drawGalaxy(axes) {
     for (const {star,offset} of stellarNeighborhood) {
       const distance=star[2]*LIGHT_YEARS_PER_PC;
       if (distance>scaleLy*2.4 || distance<scaleLy*.003) continue;
-      const mark=projectGalaxy(offset.map((x,i)=>x+sunVector[i]));
+      const mark=projectGalaxy(galaxy.transform(offset).map((x,i)=>x+sunVector[i]));
       if (mark.x<0 || mark.x>width || mark.y<viewFrame.top || mark.y>viewFrame.bottom) continue;
       const r=star[5]<1?2:1;
       context.fillStyle='#c1d6faaf';
@@ -810,9 +848,9 @@ function drawGalaxy(axes) {
   }
   const candidates=galaxyObjects.filter(({entry})=>entry.distance>scaleLy*.012 && entry.distance<scaleLy*2.8);
   const offsets=new Map(candidates.map(({entry,offset})=>[entry.id,offset]));
-  drawDeepObjects(candidates.map(item=>item.entry),entry=>projectGalaxy(offsets.get(entry.id).map((x,i)=>x+sunVector[i])));
+  drawDeepObjects(candidates.map(item=>item.entry),entry=>projectGalaxy(galaxy.transform(offsets.get(entry.id)).map((x,i)=>x+sunVector[i])));
   const previewAlpha=smooth(.025,.32,previewZoom);
-  if (previewAlpha>.005) drawSolarApproach(axes,previewZoom,previewAlpha);
+  if (previewAlpha>.005) drawSolarApproach(axes,previewZoom,previewAlpha,nearFrame);
   const mark=projectGalaxy(sunVector);
   const oortOuter=100000/GALAXY_UNIT_AU*pixelsPerUnit(width,height,magnification,viewFrame);
   const oortInner=oortOuter*.05;
@@ -843,8 +881,8 @@ function drawGalaxy(axes) {
   }
 }
 
-function drawSolarApproach(axes,previewZoom,opacity) {
-  const lens=solarCamera(previewZoom,width,height,viewFrame,[0,0]);
+function drawSolarApproach(axes,previewZoom,opacity,frame) {
+  const lens=solarCamera(previewZoom,width,height,frame,[0,0]);
   const projectNear=point=>solarProjection(solarPoint(point),axes,[0,0,0],lens);
   context.save();
   context.globalAlpha=opacity;
@@ -978,7 +1016,19 @@ function writeStarReadout(star) {
     : starName(star)+' · '+theta+' · 距離未収録';
 }
 
+function drawLocalStarMap(axes,centerPc,frame,scale,opacity=1) {
+  if (!localStarMap) {loadLocalStars();return;}
+  context.save();
+  context.globalAlpha=opacity;
+  localStarMap.draw(context,axes,centerPc,frame,scale,width,height);
+  context.restore();
+  localMapVisible=true;
+}
 function drawStellarMap(axes) {
+  if (get('solar-stars-visible').checked) {
+    const pcPerUnit=STELLAR_UNIT_LY/LIGHT_YEARS_PER_PC;
+    drawLocalStarMap(axes,target.map(value=>value*pcPerUnit),viewFrame,worldPixels()/pcPerUnit);
+  }
   const marks = [];
   const projectedLimit = Math.max(width,viewFrame.height)/worldPixels()*1.12;
   const labels = [];
@@ -1297,6 +1347,12 @@ function followTarget() {
   tracking.anchor = anchor;
 }
 
+function drawSolarMilkyWay(axes,view) {
+  if (!get('milky-way-visible').checked) return;
+  solarMilkyWay ??= createSolarMilkyWay();
+  solarMilkyWay(context,axes,view,width,height);
+}
+
 function draw() {
   if (!width || !height || !orbits) return;
   followTarget();
@@ -1315,6 +1371,8 @@ function draw() {
   effects.clearRect(0,0,width,height);
   visible.length = 0;
   deepHits=[];
+  localMapVisible=false;
+  catalogSkyView=undefined;
   if (viewMode !== 'solar') {
     if (globes) globes.draw([],axes,width,height,0);
     if (viewMode==='stars') drawStellarMap(axes);
@@ -1326,10 +1384,8 @@ function draw() {
     }
     return;
   }
-  if (get('milky-way-visible').checked) {
-    solarMilkyWay ??= createSolarMilkyWay();
-    solarMilkyWay(context,axes,solarView,width,height);
-  }
+  drawSolarMilkyWay(axes,solarView);
+  if (get('solar-stars-visible').checked) loadLocalStars();
   drawSky(axes,true);
   if (moonSystem) {
     drawMoonSystem(axes);
@@ -1714,7 +1770,9 @@ function pan(dx,dy,keepAngle=false) {
   }
   if (viewMode==='galaxy' && solarPreviewZoom(zoom)>.02) return;
   const scale=viewMode==='galaxy' ? pixelsPerUnit(width,height,galaxyMagnification(zoom),viewFrame) : worldPixels();
-  target = panTarget(target,camera(yaw,elevation),dx,dy,scale);
+  const axes=camera(yaw,elevation);
+  const worldAxes=viewMode==='galaxy' ? galacticFrame(galacticAngle(SOLAR_RADIUS_KPC,galaxyTime)).axes(axes) : axes;
+  target = panTarget(target,worldAxes,dx,dy,scale);
 }
 
 function zoomAt(value,x=viewFrame?.cx ?? width/2,y=viewFrame?.cy ?? height/2) {
@@ -2229,6 +2287,7 @@ function updateGalaxyScaleNote() {
 function openGalaxy(fromZoom=null) {
   if (viewMode==='galaxy') return;
   const orientation={yaw,elevation};
+  galaxySolarOffset=fromZoom===null ? [0,0] : solarOffset;
   setRunning(false);
   setScene('galaxy');
   target=[0,0,0];
@@ -2241,11 +2300,12 @@ function openGalaxy(fromZoom=null) {
 
 function enterSolarFromGalaxy(solarZoom=.85) {
   const orientation={yaw,elevation};
+  const near=solarPreviewZoom(zoom)>.12;
   setScene('solar');
-  ({yaw,elevation}=orientation);
+  ({yaw,elevation}=near ? orientation : solarOverview);
   tracking=undefined;
   trackingView=undefined;
-  solarOffset=[0,0];
+  solarOffset=near ? galaxySolarOffset : [0,0];
   target=[0,0,0];
   zoom=solarZoom;
   update();
@@ -2335,6 +2395,35 @@ const objectPopup=get('object-popup');
 const objectPhoto=get('object-photo');
 const objectPhotoLink=get('object-photo-link');
 const objectCredit=get('object-credit');
+const objectStarSurface=get('object-star-surface');
+const objectStarSpace=get('object-star-space');
+objectStarSpace.addEventListener('click',()=>{
+  if (localStarSelection===undefined) return;
+  const index=localStarSelection;
+  const position=localStars.positions.slice(index*3,index*3+3);
+  setScene('stars');
+  stellarHighlight=undefined;
+  target=Array.from(position,value=>value*LIGHT_YEARS_PER_PC/STELLAR_UNIT_LY);
+  zoom=1;
+  fieldValue('star-scene-note','AT-HYG '+localStars.ids[index]+' · 視点の中心');
+  get('star-scene-note').hidden=false;
+  closeObjectPopup();
+  update();
+});
+function showLocalStar(index,point) {
+  if (index===undefined || !localStars) return;
+  const distance=localStars.distances[index]*LIGHT_YEARS_PER_PC;
+  const entry={name:'AT-HYG '+localStars.ids[index],kind:'恒星',distance:Number(distance.toFixed(2)),
+    magnitude:Number(solarStars.data.magnitudes[index].toFixed(1))};
+  showObjectPopup(entry,point.x,point.y);
+  localStarSelection=index;
+  drawStellarSurface(objectStarSurface,solarStars.data.styles[index],localStars.ids[index]);
+  objectStarSurface.hidden=false;
+  objectStarSpace.hidden=false;
+  fieldValue('object-credit','光球は観測色に基づく模式表示 · 半径・表面模様は未収録');
+  objectCredit.hidden=false;
+  positionObjectPopup(point.x,point.y);
+}
 function closeObjectPopup() {
   objectPopup.hidden=true;
   objectPhoto.removeAttribute('src');
@@ -2345,6 +2434,9 @@ objectPhoto.addEventListener('error',()=>{
   objectCredit.hidden=true;
 });
 function showObjectPopup(entry,x,y) {
+  objectStarSurface.hidden=true;
+  objectStarSpace.hidden=true;
+  localStarSelection=undefined;
   fieldValue('object-name',entry.name);
   fieldValue('object-detail',[entry.kind,entry.designation===entry.name ? '' : entry.designation,
     Number.isFinite(entry.magnitude) ? entry.magnitude+' 等' : '',
@@ -2357,9 +2449,13 @@ function showObjectPopup(entry,x,y) {
     objectPhoto.src=entry.photo.image;
     fieldValue('object-credit',entry.photo.credit+' · CC BY 4.0');
   } else objectPhoto.removeAttribute('src');
-  objectPopup.style.left=Math.max(8,Math.min(width-216,x+12))+'px';
-  objectPopup.style.top=Math.max(8,Math.min(height-210,y-12))+'px';
   objectPopup.hidden=false;
+  objectPopup.scrollTop=0;
+  positionObjectPopup(x,y);
+}
+function positionObjectPopup(x,y) {
+  objectPopup.style.left=Math.max(8,Math.min(width-(objectPopup.offsetWidth || 208)-8,x+12))+'px';
+  objectPopup.style.top=Math.max(8,Math.min(height-(objectPopup.offsetHeight || 210)-8,y-12))+'px';
 }
 
 const normalizeSearch=text=>String(text ?? '').normalize('NFKC').toLowerCase().replace(/[\s-]+/g,'');
@@ -3005,10 +3101,12 @@ function endPointer(event) {
       return;
     }
   }
+  const localHit=localMapVisible ? localStarMap.pick(point) : null;
   if (viewMode === 'stars') {
     const hit = stellarHits.map(mark=>({mark,distance:Math.hypot(mark.x-point.x,mark.y-point.y)}))
       .sort((a,b)=>a.distance-b.distance)[0];
-    if (hit?.distance<=15) {
+    if (localHit && localHit.distance<(hit?.distance ?? Infinity)) showLocalStar(localHit.index,point);
+    else if (hit?.distance<=15) {
       const item = hit.mark.entry;
       const caption = get('star-scene-note');
       caption.textContent = item.sun ? '太陽 · 原点' : starName(item.star)+' · 太陽から約 '
@@ -3016,6 +3114,11 @@ function endPointer(event) {
       caption.hidden = false;
       if (!item.sun) writeStarReadout(item.star);
     }
+    return;
+  }
+  if (viewMode==='galaxy') {
+    if (localHit) showLocalStar(localHit.index,point);
+    else showSkyCatalogStar(point);
     return;
   }
   if (viewMode === 'sky') {
@@ -3038,6 +3141,14 @@ function endPointer(event) {
     .sort((a,b)=>a.distance-b.distance||b.mark.depth-a.mark.depth)[0]?.mark;
   if (target?.moon) chooseMoon(target.moon);
   else if (target) selectBody(target.body);
+  else if (!focus && !moonSystem) showSkyCatalogStar(point);
+}
+function showSkyCatalogStar(point) {
+  if (!catalogSkyView || !localStars) return;
+  const {axes,view,frame}=catalogSkyView;
+  if (point.y<frame.top || point.y>=frame.bottom) return;
+  const index=starInSky(solarStars.data.vectors,axes,view,point);
+  showLocalStar(index,point);
 }
 for (const name of ['pointerup', 'pointercancel', 'lostpointercapture']) sky.addEventListener(name, endPointer);
 sky.addEventListener('wheel', event => {

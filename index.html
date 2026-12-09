@@ -10,7 +10,7 @@
   <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" sizes="180x180">
   <link rel="manifest" href="./manifest.webmanifest?v=round1">
   <link rel="stylesheet" href="./style.css?v=sky-depth1">
-  <script type="module" src="./atlas.mjs?v=solar-sky1"></script>
+  <script type="module" src="./atlas.mjs?v=galactic-coordinates1"></script>
 </head>
 <body>
 <div id="viewport">
@@ -68,6 +68,8 @@
           <img id="object-photo" loading="lazy" decoding="async" referrerpolicy="no-referrer" alt="">
         </a>
         <small id="object-credit" hidden></small>
+        <canvas id="object-star-surface" width="360" height="240" role="img" aria-label="恒星の光球の模式図" style="width:100%;height:auto" hidden></canvas>
+        <button id="object-star-space" type="button" hidden>恒星空間で位置を見る</button>
       </aside>
       <aside class="body-hud" id="body-hud" aria-label="選択した天体の情報" hidden>
         <div class="hud-heading"><strong id="hud-name"></strong><button type="button" id="hide-hud" aria-label="天体情報を非表示">×</button></div>
@@ -203,7 +205,7 @@
                   <label><input type="checkbox" id="belts-visible" checked>小惑星帯・カイパーベルト</label>
                   <label><input type="checkbox" id="probes-visible" checked>探査機</label>
                   <label><input type="checkbox" id="satellites-visible" checked>衛星</label>
-                  <label><input type="checkbox" id="solar-stars-visible" checked>太陽系の背景の恒星（15万個）</label>
+                  <label><input type="checkbox" id="solar-stars-visible" checked>太陽系周辺の恒星（15万個）</label>
                 </div>
               <div class="catalog-actions"><button type="button" id="solar-milky-way">太陽と天の川を表示</button></div>
             </section>
@@ -309,7 +311,7 @@
               <p>星座の線はd3-celestial、各星の距離はYale Bright Star Catalogueの座標とHipparcos年周視差を照合した値です。星座に一つの距離はありません。「太陽からの星空」は見える方向だけを描きます。「恒星空間」では距離が得られた星を、太陽を原点として光年単位で配置します。地球視点では観測地点・時刻から地平線と太陽高度を求め、昼・薄明・夜を描画します。大気と天の川の明るさは模式表現です。地形・天候・光害・大気差・歳差・光行差は含みません。恒星の固有運動と観測時の視差は反映していません。</p>
               <p>入力は日本時間の午前0時を基準とし、1972年以降の収録軌道は、既知のうるう秒とTT・TDB差の近似を使います。1972年より前は時系を近似します。表示桁数は計算結果の精度を表しません。太陽系と背景の星座は同じカメラで投影します。星座線は遠方の星の方向を示します。画面上で半径が小さすぎる天体は目印の点で表します。拡大ビューは表面や輪を見るための表示です。衝突には実際の3D距離と半径を使います。</p>
               <p>標準表示では、小天体に二体軌道、衛星に平均軌道要素を使います。重力実験では、小惑星帯の代表粒子と主要惑星の収録衛星が、太陽と惑星から重力を受け、接触すると取り除かれます。粒子や衛星からの反作用と相互衝突は省略しています。個別収録の小天体、カイパーベルト、冥王星の衛星には標準軌道を使います。</p>
-              <p>太陽系と銀河全体の間は、近傍恒星や太陽系外縁を経て段階的に拡大・縮小します。銀河の星は半径に応じた角速度で円運動させています。渦状腕は模式的な配置です。</p>
+              <p>太陽系と銀河全体の間は、近傍恒星や太陽系外縁を経て段階的に拡大・縮小します。太陽系と銀河の視点は共通の座標変換でつなぎます。銀河の渦状腕・明るさ・回転は模式モデルです。観測恒星の光球はカタログの色に基づく模式表示です。</p>
               <p>探査機の出典は <a href="https://ssd.jpl.nasa.gov/horizons/">NASA/JPL Solar System Dynamics · Horizons</a>（2026年12月7日 UTC取得）です。10日間隔の太陽中心座標を丸め、点の間を線形補間しています。2049年12月末までの予測区間を含み、収録範囲外は表示しません。重力実験で探査機の飛行経路は再計算しません。</p>
               <p>表面重力は質量と平均半径による球対称近似です。公転半径は軌道長半径を表示し、重力実験ではその時点での軌道から求めます。自転周期は観測に基づく代表値で、衝突・恒星変化後の自転は未推定です。</p>
               <p>国際宇宙ステーションの軌道は高度と傾斜を用いた模式図です。実際の通過時刻は示しません。惑星表面は観察のための模式的な描画です。地表の地理、雲、模様、自転位相、環の向きは時刻に対応する観測データを使っていません。</p>
