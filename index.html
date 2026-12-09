@@ -10,7 +10,7 @@
   <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" sizes="180x180">
   <link rel="manifest" href="./manifest.webmanifest?v=round1">
   <link rel="stylesheet" href="./style.css?v=sky-depth1">
-  <script type="module" src="./atlas.mjs?v=sky-depth1"></script>
+  <script type="module" src="./atlas.mjs?v=solar-sky1"></script>
 </head>
 <body>
 <div id="viewport">
@@ -203,12 +203,14 @@
                   <label><input type="checkbox" id="belts-visible" checked>小惑星帯・カイパーベルト</label>
                   <label><input type="checkbox" id="probes-visible" checked>探査機</label>
                   <label><input type="checkbox" id="satellites-visible" checked>衛星</label>
+                  <label><input type="checkbox" id="solar-stars-visible" checked>太陽系の背景の恒星（15万個）</label>
                 </div>
+              <div class="catalog-actions"><button type="button" id="solar-milky-way">太陽と天の川を表示</button></div>
             </section>
             <section class="catalog-group">
               <h3>星空・恒星空間</h3>
               <div class="catalog-checks">
-                <label><input type="checkbox" id="stars-visible" checked>背景の恒星</label>
+                <label><input type="checkbox" id="stars-visible" checked>明るい背景恒星</label>
                 <label><input type="checkbox" id="faint-stars-visible" checked>観測カタログの暗い恒星（地球視点・星空）</label>
                 <label><input type="checkbox" id="zodiac-visible" checked><span class="dashed-constellation">黄道十二星座（破線）</span></label>
                 <label><input type="checkbox" id="other-constellations-visible" checked>黄道十二星座以外</label>
@@ -317,6 +319,7 @@
               <ul class="source-list">
                 <li><a href="https://ssd.jpl.nasa.gov/horizons/">NASA/JPL Horizons</a> · 惑星と探査機の位置データ</li>
                 <li><a href="https://github.com/astronexus/HYG-Database/tree/3bf37f4b2d5460e1278286320d1d62fab9b493c1/hyg">HYG v4.1（David Nash / Astronexus）</a> · 恒星10万件の方向・等級・色（加工済み、<a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>）</li>
+                <li><a href="https://github.com/astronexus/ATHYG-Database">AT-HYG v3.2（David Nash / Astronexus）</a> · 太陽系ビューの恒星15万件（加工済み、<a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>）</li>
                 <li><a href="https://physics.mcmaster.ca/Fac_Harris/mwgc.dat">Harris 1996 (2010 edition), AJ 112, 1487</a> · 球状星団までの距離</li>
                 <li><a href="https://ssd.jpl.nasa.gov/planets/approx_pos.html">NASA/JPL 惑星位置の近似式</a> · 推定誤差と有効期間</li>
                 <li><a href="https://ssd.jpl.nasa.gov/planets/phys_par.html">NASA/JPL 惑星の物理データ</a> · 質量と平均半径</li>

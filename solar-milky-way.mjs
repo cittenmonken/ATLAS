@@ -1,0 +1,73 @@
+import {galacticDirection} from './observer.mjs?v=galaxy1';
+import {dot} from './space.mjs?v=aligned1';
+
+const galacticCenter=galacticDirection(0,0);
+const galacticRotation=galacticDirection(Math.PI/2,0);
+const galacticNorth=galacticDirection(0,Math.PI/2);
+const overviewDirection=galacticDirection(-Math.PI/6,-Math.PI/15);
+
+// Sagittarius and the inner Galactic disk are in frame without hiding the orbits edge-on.
+export const solarOverview={
+  yaw:Math.atan2(-overviewDirection[0],overviewDirection[1]),
+  elevation:Math.asin(-overviewDirection[2])
+};
+
+export function milkyWayIntensity(longitude,latitude) {
+  const innerGalaxy=Math.exp(-1.8*(longitude/.9)**2);
+  const band=latitude+.018*Math.sin(8*longitude)+.011*Math.sin(21*longitude);
+  const haze=Math.exp(-.5*(band/(.16+.12*innerGalaxy))**2);
+  const disk=Math.exp(-.5*((band-.05)/(.066+.042*innerGalaxy))**2);
+  const dust=Math.exp(-.5*((band+.012*Math.sin(28*longitude))/.030)**2);
+  const structure=.88+.08*Math.sin(17*longitude+35*latitude)+.04*Math.cos(41*longitude-16*latitude);
+  return (.24*haze+(.18+.18*innerGalaxy)*disk)*structure*(1-.43*dust)+.10*haze*innerGalaxy;
+}
+
+export function createSolarMilkyWay() {
+  const canvas=document.createElement('canvas');
+  const layer=canvas.getContext('2d');
+  let previousProjection;
+  let pixels;
+  return (context,axes,view,width,height)=>{
+    const {right,up,front}=axes;
+    const {cx,cy,focal}=view;
+    const projection=[...right,...up,...front,cx,cy,focal,width,height];
+    if (!previousProjection || projection.some((value,i)=>value!==previousProjection[i])) {
+      previousProjection=projection;
+      const scale=250/Math.max(width,height);
+      const columns=Math.max(1,Math.round(width*scale)), rows=Math.max(1,Math.round(height*scale));
+      if (canvas.width!==columns || canvas.height!==rows || !pixels) {
+        canvas.width=columns;
+        canvas.height=rows;
+        pixels=layer.createImageData(columns,rows);
+      }
+      const projectAxis=axis=>[dot(right,axis),dot(up,axis),-dot(front,axis)];
+      const [rx,ux,fx]=projectAxis(galacticCenter);
+      const [ry,uy,fy]=projectAxis(galacticRotation);
+      const [rz,uz,fz]=projectAxis(galacticNorth);
+      const {data}=pixels;
+      for (let row=0;row<rows;row++) {
+        const y=(cy-(row+.5)*height/rows)/focal;
+        for (let column=0;column<columns;column++) {
+          const x=((column+.5)*width/columns-cx)/focal;
+          const zGal=rz*x+uz*y+fz;
+          // Directions farther than 39° from the plane have no visible glow.
+          const index=(row*columns+column)*4;
+          if (zGal*zGal>.40*(1+x*x+y*y)) {
+            data[index+3]=0;
+            continue;
+          }
+          const xGal=rx*x+ux*y+fx, yGal=ry*x+uy*y+fy;
+          const longitude=Math.atan2(yGal,xGal);
+          const latitude=Math.atan2(zGal,Math.hypot(xGal,yGal));
+          const warmth=Math.max(0,1-Math.abs(longitude)/1.4);
+          data[index]=125+67*warmth;
+          data[index+1]=148+24*warmth;
+          data[index+2]=188-30*warmth;
+          data[index+3]=255*milkyWayIntensity(longitude,latitude);
+        }
+      }
+      layer.putImageData(pixels,0,0);
+    }
+    context.drawImage(canvas,0,0,width,height);
+  };
+}
