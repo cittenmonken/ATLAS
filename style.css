@@ -79,7 +79,17 @@ button[aria-pressed="true"] { border-color: #6faecf; background: #1b3953; color:
   margin: 0 max(13px,env(safe-area-inset-left)) 4px;
   pointer-events: auto;
 }
-.scene-modes button { background: #0b1521ec; min-width: 0; padding-inline: 10px; font-size: 12px; white-space: nowrap; }
+.scene-modes button, .hercules-return { background: #0b1521ec; min-width: 0; padding-inline: 10px; font-size: 12px; white-space: nowrap; }
+.hercules-return {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  border: 1px solid var(--stroke);
+  border-radius: 9px;
+  color: var(--accent);
+  text-decoration: none;
+}
+.hercules-return:hover, .hercules-return:focus-visible { background: #1b3953; }
 .scene-modes button[aria-pressed="true"] { background: #1b3953; }
 .sky {
   position: absolute;
@@ -298,6 +308,7 @@ button[aria-pressed="true"] { border-color: #6faecf; background: #1b3953; color:
 .playback-dates input::-webkit-date-and-time-value { min-width: 0; margin: 0; text-align: left; }
 .playback-dates button { padding-inline: 8px; }
 .playback-clock { grid-column: 1; }
+#reset-time { grid-column: 2 / -1; justify-self: start; }
 .playback-clock time {
   display: flex;
   align-items: center;
@@ -465,7 +476,7 @@ button:disabled, select:disabled {
 .body-hud dl div:last-child { border: 0; }
 .body-hud dt, .body-hud dd { font-size: 10px; margin: 0; }
 .body-hud dd { text-align: right; color: #d1e8fc; font-variant-numeric: tabular-nums; }
-#catalog-search > .catalog-group:first-of-type { margin-top: 12px; }
+#catalog-search > .catalog-group:first-of-type { margin-top: 20px; }
 .catalog-group + .catalog-group { border-top: 1px solid var(--stroke); margin-top: 12px; padding-top: 8px; }
 .catalog-group h3 { margin: 4px 0; font-size: 14px; color: var(--text); }
 .catalog-group > p { margin-top: 5px; }

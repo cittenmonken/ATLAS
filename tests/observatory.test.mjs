@@ -2,10 +2,10 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {readFileSync} from 'node:fs';
 import {createHash} from "node:crypto";
-import {galacticFrame,GALAXY_UNIT_PC,SUN_HEIGHT_PC} from "../galactic-frame.mjs";
+import {galacticDiskOpacity,galacticFrame,GALAXY_UNIT_PC,SUN_HEIGHT_PC} from "../galactic-frame.mjs";
 import {decodeLocalStars,starInSky} from "../local-stars.mjs";
 import {advance,AU_KM,G,mechanicalEnergy,physical,schwarzschildRadius} from '../dynamics.mjs';
-import {circularVelocity} from '../playground.mjs';
+import {circularVelocity,validCustomBody} from '../playground.mjs';
 import {smallBodies} from '../small-bodies.mjs';
 import {constellations} from '../zodiac.mjs';
 import {observedStars} from '../observed-stars.mjs';
@@ -181,4 +181,25 @@ test('AT-HYG distance records match all 150,000 directions and unique catalog ID
   const forward=-dot(vector,axes.front);
   const point={x:cx+focal*dot(vector,axes.right)/forward,y:cy-focal*dot(vector,axes.up)/forward};
   assert.equal(starInSky(vectors,axes,{cx,cy,focal},point),j/3);
+});
+
+test('the Milky Way band stays visible through the Oort cloud and blends into the galaxy disk',()=>{
+  assert.equal(galacticDiskOpacity(1.58),0);
+  assert.equal(galacticDiskOpacity(25),0);
+  assert.equal(galacticDiskOpacity(3500),0);
+  assert.equal(galacticDiskOpacity(9750),.5);
+  assert.equal(galacticDiskOpacity(16000),1);
+  assert.equal(galacticDiskOpacity(100000),1);
+});
+
+test('black-hole radii accept positive finite values outside the ordinary body limits',()=>{
+  const body={name:'Test',position:[1,0,0],velocity:[0,0,0]};
+  for (const radius of [1e-12,7e9]) {
+    const mass=radius/schwarzschildRadius(1)*1e24;
+    assert.equal(validCustomBody({...body,look:'black-hole',mass,radius}),true);
+    assert.equal(validCustomBody({...body,look:'planet',mass,radius}),false);
+  }
+  for (const radius of [0,-1,NaN,Infinity]) {
+    assert.equal(validCustomBody({...body,look:'black-hole',mass:1e24,radius}),false);
+  }
 });

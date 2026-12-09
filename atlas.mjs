@@ -1,4 +1,4 @@
-import {galacticFrame,GALAXY_UNIT_PC} from './galactic-frame.mjs?v=1';
+import {galacticDiskOpacity,galacticFrame,GALAXY_UNIT_PC} from './galactic-frame.mjs?v=2';
 import {createLocalStarMap,decodeLocalStars,drawStellarSurface,starInSky} from './local-stars.mjs?v=1';
 import {daysFromTdbEpoch} from './time-scale.mjs';
 import {observedStars} from './observed-stars.mjs';
@@ -9,7 +9,7 @@ import {DEFAULT_OBSERVER,localObserver,observerAxes,sunAltitude,skyPeriod,horizo
 import {DEFAULT_ENVIRONMENT,PHYSICAL_CONSTANTS,equilibriumTemperature,modelIssue,validConstants,validEnvironment} from './environment.mjs?v=settings3';
 import {probes} from './probes.mjs?v=horizons1';
 import {planetState} from './ephemeris.mjs?v=2';
-import {CUSTOM_LIMITS,CUSTOM_LOOKS,circularVelocity,drawCustomSphere,launchVelocity,screenPlanePoint,validCustomBody} from './playground.mjs?v=3';
+import {CUSTOM_LIMITS,CUSTOM_LOOKS,circularVelocity,drawCustomSphere,launchVelocity,screenPlanePoint,validCustomBody} from './playground.mjs?v=4';
 import {initializeTracers} from './tracers.mjs?v=observations1';
 import {DAY, JST, MIN, MAX, LONG_MAX, TAU, planets, elements, nominalErrors, orbitPoint, position} from './orbits.mjs?v=observations1';
 
@@ -27,6 +27,7 @@ import {drawBlackHole,drawBlastFront,drawDebris,drawTransient} from './effects.m
 import {moonSpinDays,moonSurfaceGravity,observationalPhysical,orbitalPeriod,renderSpin,spinDays,surfaceGravity} from './metrics.mjs?v=settings3';
 
 const get = id => document.getElementById(id);
+get('hercules-return').hidden=new URLSearchParams(location.search).get('from')!=='hercules';
 const sky = get('sky');
 const canvas = get('map');
 const globeCanvas = get('globes');
@@ -787,21 +788,22 @@ function drawGalaxy(axes) {
   const nearFrame={...viewFrame,
     cx:viewFrame.cx+galaxySolarOffset[0]*smooth(.04,CONNECT_SOLAR_ZOOM,previewZoom),
     cy:viewFrame.cy+galaxySolarOffset[1]*smooth(.04,CONNECT_SOLAR_ZOOM,previewZoom)};
+  const diskOpacity=galacticDiskOpacity(scaleLy);
+  const backgroundZoom=Math.max(previewZoom,.45-.25*smooth(-2,4,Math.log10(scaleLy)));
+  const backgroundView=solarCamera(backgroundZoom,width,height,nearFrame,[0,0]);
+  if (diskOpacity<.995) {
+    context.save();
+    context.globalAlpha=1-diskOpacity;
+    drawSolarMilkyWay(axes,backgroundView);
+    context.restore();
+  }
   const skyOpacity=1-smooth(.3,25,scaleLy);
   const spatialStars=smooth(.7,22,scaleLy)*(1-smooth(1400,4000,scaleLy));
-  if (skyOpacity>.005) {
-    const preview=solarCamera(Math.max(.65,previewZoom),width,height,nearFrame,[0,0]);
-    context.save();
-    context.globalAlpha=skyOpacity;
-    drawSolarMilkyWay(axes,preview);
-    context.restore();
-    drawSky(axes,true,skyOpacity,preview,true,1-spatialStars);
-  }
+  if (skyOpacity>.005) drawSky(axes,true,skyOpacity,backgroundView,true,1-spatialStars);
   const follow=smooth(1.7,5.0,magnification);
   const panWeight=smooth(.20,.55,scaleLy);
   const centerTarget=target.map((value,i)=>value*panWeight+sunVector[i]*follow);
   const projectGalaxy=vector=>projectDisplay(vector,diskAxes,centerTarget,magnification,width,height,nearFrame);
-  const diskOpacity=1-smooth(5,40,magnification);
   const localOpacity=smooth(6,35,magnification)*(1-smooth(.055,.32,previewZoom));
   if (spatialStars>.025 && get('solar-stars-visible').checked) {
     const centerPc=galaxy.inverse(centerTarget.map((component,i)=>component-sunVector[i])).map(value=>value*GALAXY_UNIT_PC);
@@ -811,7 +813,9 @@ function drawGalaxy(axes) {
   if (diskOpacity>.005) {
     context.save();
     context.globalAlpha=diskOpacity;
-    const glowRadius=Math.max(2,pixelsPerUnit(width,height,magnification,viewFrame)*.33);
+    const diskScale=pixelsPerUnit(width,height,magnification,nearFrame);
+    const glowRadius=diskScale*.33;
+    const pointScale=Math.min(1,diskScale/180);
     const glow=context.createRadialGradient(center.x,center.y,0,center.x,center.y,glowRadius);
     glow.addColorStop(0,'#ffe5adbe');glow.addColorStop(.28,'#e0b17860');glow.addColorStop(1,'#bd936d00');
     context.fillStyle=glow;
@@ -822,7 +826,8 @@ function drawGalaxy(axes) {
       const mark=projectGalaxy([r*Math.cos(angle),r*Math.sin(angle),star.height/16]);
       if (mark.x<0 || mark.x>width || mark.y<0 || mark.y>height) continue;
       context.fillStyle=star.core?'rgba(255,207,147,'+star.alpha+')':'rgba(166,192,249,'+star.alpha+')';
-      context.fillRect(mark.x,mark.y,star.size,star.size);
+      const size=star.size*pointScale;
+      context.fillRect(mark.x-size/2,mark.y-size/2,size,size);
     }
     drawEllipse({center:[0,0,0],major:[radius,0,0],minor:[0,radius,0]},projectGalaxy,'#edc87966',1);
     if (center.x>=12 && center.x<width-70 && center.y>=nearFrame.top && center.y<nearFrame.bottom) {
@@ -889,6 +894,7 @@ function drawSolarApproach(axes,previewZoom,opacity,frame) {
   const showSmall=get('small-visible').checked;
   const showPlanets=get('planets-visible').checked;
   const showOrbits=get('orbits-visible').checked;
+  const markerScale=Math.min(1,previewZoom/CONNECT_SOLAR_ZOOM);
   if (get('belts-visible').checked) {
     for (const belt of belts) {
       for (const [i,particle] of belt.particles.entries()) {
@@ -897,7 +903,8 @@ function drawSolarApproach(axes,previewZoom,opacity,frame) {
         const mark=projectNear(tracer?.p ?? beltPoint(particle,time));
         if (!mark.visible || mark.x<0 || mark.x>width || mark.y<0 || mark.y>height) continue;
         context.fillStyle='rgba('+belt.color.join(',')+','+particle.alpha+')';
-        context.fillRect(mark.x,mark.y,1.1,1.1);
+        const size=1.1*markerScale;
+        context.fillRect(mark.x-size/2,mark.y-size/2,size,size);
       }
     }
   }
@@ -907,11 +914,11 @@ function drawSolarApproach(axes,previewZoom,opacity,frame) {
     const state=getState(body);
     const primary=state?.active && strongestPrimary(state);
     const curve=state ? primary && orbitEllipse(state,primary,gravityOf(environment.constants)) : orbits.get(body.id)?.curve;
-    if (showOrbits && curve) drawEllipse(curve,projectNear,'#69acc9a6',.85,true);
+    if (showOrbits && curve) drawEllipse(curve,projectNear,'#69acc9a6',Math.max(.35,.85*markerScale),true);
     const mark=projectNear(vector);
     if (!mark.visible || mark.x<0 || mark.x>width || mark.y<0 || mark.y>height) continue;
     context.fillStyle=body.color;
-    context.beginPath();context.arc(mark.x,mark.y,body===sun?3.2:1.8,0,TAU);context.fill();
+    context.beginPath();context.arc(mark.x,mark.y,(body===sun?3.2:2)*markerScale,0,TAU);context.fill();
   }
   context.restore();
 }
@@ -1782,7 +1789,7 @@ function zoomAt(value,x=viewFrame?.cx ?? width/2,y=viewFrame?.cy ?? height/2) {
   }
   if (viewMode==='galaxy') {
     if (solarPreviewZoom(value)>=CONNECT_SOLAR_ZOOM) {
-      enterSolarFromGalaxy(CONNECT_SOLAR_ZOOM);
+      enterSolarFromGalaxy(Math.min(MAX_SOLAR_ZOOM,solarPreviewZoom(value)));
       return;
     }
     zoom=Math.max(MIN_GALAXY_ZOOM,value);
@@ -2765,11 +2772,11 @@ get('replay-impact').addEventListener('click',()=>{
   update();
   animateImpacts();
 });
-get('reset-experiment').addEventListener('click', () => {
+function resetExperiment(nextTime=time) {
+  const referenceTime=clamp(nextTime);
   setScene('solar');
   setRunning(false);
   resetEffects();
-  const referenceTime = clamp(time);
   experiment = undefined;
   if (createdBodies.has(selected.id)) selected = earth;
   for (const id of createdBodies.keys()) quickOptions.delete(id);
@@ -2789,14 +2796,15 @@ get('reset-experiment').addEventListener('click', () => {
   target = [0,0,0];
   solarOffset = [0,0];
   zoom = 1;
-  get('experiment-result').textContent = referenceTime === time
-    ? '現在の日付の標準モデルに戻しました。'
+  get('experiment-result').textContent = referenceTime === nextTime
+    ? '指定時刻の標準モデルに戻しました。'
     : '現在使用できる軌道モデルの最終日に戻しました。';
   time = referenceTime;
   syncProperties();
   setStatus();
   update();
-});
+}
+get('reset-experiment').addEventListener('click',()=>resetExperiment());
 get('focus-body').addEventListener('click', () => {
   if (probeById.has(selected.id)) {
     const vector=bodyVector(selected);
@@ -2854,6 +2862,23 @@ get('next').addEventListener('click', () => {
   update();
 });
 get('today').addEventListener('click', () => setTime(today()));
+const resetTimeDialog=get('reset-time-dialog');
+get('reset-time').addEventListener('click',()=>{
+  if (galaxyRunning) setGalaxyRunning(false);
+  if (!experiment) {
+    setTime(Date.now());
+    return;
+  }
+  setRunning(false);
+  resetTimeDialog.returnValue='';
+  resetTimeDialog.showModal();
+});
+resetTimeDialog.addEventListener('close',()=>{
+  if (resetTimeDialog.returnValue==='reset') {
+    resetExperiment(Date.now());
+    setStatus('現在時刻（JST）に戻しました。');
+  }
+});
 get('date').addEventListener('change', event => {
   const input = event.currentTarget;
   if (!input.validity.valid || !Number.isFinite(input.valueAsNumber) || input.value.length !== 10) {
@@ -2939,21 +2964,49 @@ function finishSketch(event) {
   playground.showModal();
 }
 
+const customMass=get('custom-mass');
+const blackHoleRadius=get('black-hole-radius');
+const hasBlackHoleRadius=()=>blackHoleRadius.value!=='' || blackHoleRadius.validity.badInput;
+
+function customBlackHole() {
+  const constants=environment.constants;
+  if (hasBlackHoleRadius()) {
+    const radius=blackHoleRadius.valueAsNumber;
+    const mass=radius/schwarzschildRadius(1,constants)*1e24;
+    return {mass,radius};
+  }
+  const mass=customMass.valueAsNumber;
+  return {mass,radius:schwarzschildRadius(mass/1e24,constants)};
+}
+
 function updateCustomRadius() {
   const compact=get('custom-look').value==='black-hole';
-  const field=get('custom-radius');
-  field.disabled=compact;
-  const mass=get('custom-mass').valueAsNumber;
-  const radius=schwarzschildRadius(mass/1e24,environment.constants);
-  fieldValue('custom-physics',compact
-    ? (radius>0 ? '事象の地平面 '+radius.toPrecision(4)+' km。半径は質量・G・光速から算出します。'
-      : '事象の地平面の半径を計算するには、正の質量を入力してください。') : '');
+  get('custom-radius-field').hidden=compact;
+  get('custom-radius').disabled=compact;
+  get('black-hole-radius-field').hidden=!compact;
+  blackHoleRadius.disabled=!compact;
+  customMass.disabled=compact && hasBlackHoleRadius();
+  if (compact) {
+    customMass.min='0';
+    customMass.removeAttribute('max');
+    const {mass,radius}=customBlackHole();
+    const valid=Number.isFinite(mass) && mass>0 && Number.isFinite(radius) && radius>0;
+    fieldValue('custom-physics',valid
+      ? (hasBlackHoleRadius() ? '半径から求めた質量 '+mass.toExponential(5)+' kg。' : '質量から求めた事象の地平面の半径 '+radius.toPrecision(6)+' km。')
+      : '計算できる正の質量または半径を入力してください。');
+  } else {
+    customMass.min=String(CUSTOM_LIMITS.minMass);
+    customMass.max=String(CUSTOM_LIMITS.maxMass);
+    fieldValue('custom-physics','');
+  }
 }
 get('custom-look').addEventListener('change',updateCustomRadius);
-get('custom-mass').addEventListener('input',updateCustomRadius);
+customMass.addEventListener('input',updateCustomRadius);
+blackHoleRadius.addEventListener('input',updateCustomRadius);
 get('custom-circular').addEventListener('click',()=>{
   const position=readVector(coordinateFields);
-  const totalMass=(getState(sun)?.mass ?? physical.sun.mass)+get('custom-mass').valueAsNumber/1e24;
+  const mass=get('custom-look').value==='black-hole' ? customBlackHole().mass : customMass.valueAsNumber;
+  const totalMass=(getState(sun)?.mass ?? physical.sun.mass)+mass/1e24;
   const velocity=circularVelocity(position,gravityOf(environment.constants)*totalMass);
   const kmPerSecond=velocity?.map(value=>value*AU_KM/86400);
   if (!kmPerSecond || Math.hypot(...kmPerSecond)>CUSTOM_LIMITS.speed) {
@@ -2968,13 +3021,13 @@ get('playground-form').addEventListener('submit',event=>{
   event.preventDefault();
   const name=get('custom-name').value.trim();
   const look=get('custom-look').value;
-  const mass=get('custom-mass').valueAsNumber;
   const isBlackHole=look==='black-hole';
-  const radius=isBlackHole ? schwarzschildRadius(mass/1e24,environment.constants) : get('custom-radius').valueAsNumber;
+  const {mass,radius}=isBlackHole ? customBlackHole()
+    : {mass:customMass.valueAsNumber,radius:get('custom-radius').valueAsNumber};
   const position=readVector(coordinateFields);
   const velocity=readVector(velocityFields);
   if (!validCustomBody({name,look,mass,radius,position,velocity})) {
-    fieldValue('custom-status','入力を確認してください。位置は原点から1,000万 au以内、初速は60,000 km/s以下です。');
+    fieldValue('custom-status','質量・半径・名前を確認してください。位置は原点から1,000万 au以内、初速は60,000 km/s以下です。');
     return;
   }
   if (createdBodies.size>=CUSTOM_LIMITS.count) {
