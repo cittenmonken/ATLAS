@@ -25,8 +25,10 @@ export function launchVelocity(path,speed) {
 export function validCustomBody({mass,radius,position,velocity,look,name}) {
   const limits = CUSTOM_LIMITS;
   return Boolean(name && Object.hasOwn(CUSTOM_LOOKS,look)
-    && mass>=limits.minMass && mass<=limits.maxMass
-    && (look==='black-hole' || radius>=limits.minRadius && radius<=limits.maxRadius)
+    && (look==='black-hole'
+      ? Number.isFinite(mass) && mass>0 && Number.isFinite(radius) && radius>0
+      : mass>=limits.minMass && mass<=limits.maxMass
+        && radius>=limits.minRadius && radius<=limits.maxRadius)
     && Math.hypot(...position)<=limits.distance
     && Math.hypot(...velocity)<=limits.speed);
 }

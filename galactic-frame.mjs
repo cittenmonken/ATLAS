@@ -3,6 +3,11 @@ import {dot} from './space.mjs?v=aligned1';
 
 export const GALAXY_UNIT_PC=16000;
 export const SUN_HEIGHT_PC=20.8;
+
+export function galacticDiskOpacity(scaleLy) {
+  const blend=Math.max(0,Math.min(1,(scaleLy-3500)/(16000-3500)));
+  return blend*blend*(3-2*blend);
+}
 const height=SUN_HEIGHT_PC/GALAXY_UNIT_PC;
 const radius=SOLAR_RADIUS_KPC/16;
 export const solarPlaneTilt=Math.atan2(height,radius);
