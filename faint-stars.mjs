@@ -5,33 +5,35 @@ import {eclipticDirection} from './zodiac.mjs?v=catalog1';
 const recordSize=6;
 export const faintStarCount=100_000;
 export const solarStarCount=150_000;
-const colors=['231,234,243','188,218,255','220,232,255','255,244,221','255,208,154','255,174,121'];
+export const starColors=['231,234,243','188,218,255','220,232,255','255,244,221','255,208,154','255,174,121'];
 
 export function decodeFaintStars(encoded,count=faintStarCount,brightnessLimit=11) {
   const raw=atob(encoded);
   if (raw.length!==recordSize*count) throw new Error('Invalid star catalog length');
   const vectors=new Float32Array(count*3);
   const styles=new Uint8Array(count);
+  const magnitudes=new Float32Array(count);
   for (let i=0;i<count;i++) {
     const p=i*recordSize;
     const ra=(raw.charCodeAt(p)*256+raw.charCodeAt(p+1))*360/65536;
     const dec=(raw.charCodeAt(p+2)*256+raw.charCodeAt(p+3))*180/65535-90;
     const magnitude=raw.charCodeAt(p+4)/10-2;
     const color=raw.charCodeAt(p+5);
-    if (color>=colors.length) throw new Error('Invalid star color index');
+    if (color>=starColors.length) throw new Error('Invalid star color index');
     vectors.set(eclipticDirection([ra,dec]),i*3);
     const brightness=Math.max(0,Math.min(7,Math.round(brightnessLimit-magnitude)));
-    styles[i]=brightness*colors.length+color;
+    magnitudes[i]=magnitude;
+    styles[i]=brightness*starColors.length+color;
   }
-  return {vectors,styles};
+  return {vectors,styles,magnitudes};
 }
 
 export function createFaintStarLayer(catalog) {
   const canvas=document.createElement('canvas');
   const ctx=canvas.getContext('2d');
   const {vectors,styles}=catalog;
-  const palette=Array.from({length:8*colors.length},(_,i)=>
-    'rgba('+colors[i%colors.length]+','+(.19+Math.floor(i/colors.length)*.075)+')');
+  const palette=Array.from({length:8*starColors.length},(_,i)=>
+    'rgba('+starColors[i%starColors.length]+','+(.19+Math.floor(i/starColors.length)*.075)+')');
   let lastProjection;
   return (target,axes,frame,focal,width,height)=>{
     const {right,up,front}=axes;
@@ -55,7 +57,7 @@ export function createFaintStarLayer(catalog) {
         const style=styles[i];
         if (style!==previousStyle) ctx.fillStyle=palette[style];
         previousStyle=style;
-        const radius=.48+Math.floor(style/colors.length)*.06;
+        const radius=.48+Math.floor(style/starColors.length)*.06;
         const scale=focal/depth;
         ctx.fillRect(frame.cx+horizontal*scale-radius,frame.cy-vertical*scale-radius,radius*2,radius*2);
       }
