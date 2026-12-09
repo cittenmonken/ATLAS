@@ -25,6 +25,20 @@ const profiles={
   i:['不規則銀河','cloud','168,193,234'],
   pos:['天体群','cluster','204,213,229']
 };
+// Heliocentric distances R_Sun (kpc), Harris 1996 (2010 edition), AJ 112, 1487.
+const harris='https://physics.mcmaster.ca/Fac_Harris/mwgc.dat';
+const globularKpc={
+  m2:11.5,m3:10.2,m4:2.2,m5:7.5,m9:7.9,m10:4.4,m12:4.8,m14:9.3,
+  m15:10.4,m19:8.8,m22:3.2,m28:5.5,m30:8.1,m53:17.9,m54:26.5,m55:5.4,
+  m56:9.4,m62:6.8,m68:10.3,m69:8.8,m70:9.0,m71:4.0,m72:17.0,m75:20.9,
+  m79:12.9,m80:10.0,m92:8.3,m107:6.4
+};
+const messierDistances={
+  m6:[1600,'https://science.nasa.gov/image-article/apod-2025-july-19-messier-6/'],
+  m7:[980,hubble+'messier-7/'],
+  m11:[6200,hubble+'messier-11/'],
+  m16:[7000,hubble+'messier-16/']
+};
 const named={
   m1:['かに星雲',6500],m8:['干潟星雲'],m16:['わし星雲'],m17:['オメガ星雲'],
   m20:['三裂星雲'],m27:['亜鈴状星雲'],m33:['さんかく座銀河'],m44:['プレセペ星団'],
@@ -57,8 +71,10 @@ export function deepSkyCatalog(stars) {
     const id=designation.toLowerCase();
     const [kind,shape,tone]=profiles[type] ?? profiles.pos;
     const [name,distance]=named[id] ?? [];
-    const entry=existing.get(id) ?? {id,name:name ?? designation,kind,shape,tone,distance,ra,dec,
-      source:'https://science.nasa.gov/gallery/hubbles-messier-catalog/'};
+    const [measuredDistance,distanceSource]=globularKpc[id] ?
+      [Math.round(globularKpc[id]*LIGHT_YEARS_PER_PC*10)*100,harris] : messierDistances[id] ?? [];
+    const entry=existing.get(id) ?? {id,name:name ?? designation,kind,shape,tone,distance:measuredDistance ?? distance,ra,dec,
+      source:distanceSource ?? 'https://science.nasa.gov/gallery/hubbles-messier-catalog/'};
     Object.assign(entry,{designation,alternate,english,magnitude});
     existing.set(id,entry);
   }

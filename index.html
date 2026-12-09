@@ -9,8 +9,8 @@
   <link rel="icon" href="./icons/favicon.png?v=round1" type="image/png" sizes="32x32">
   <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" sizes="180x180">
   <link rel="manifest" href="./manifest.webmanifest?v=round1">
-  <link rel="stylesheet" href="./style.css?v=observations1">
-  <script type="module" src="./atlas.mjs?v=observations1"></script>
+  <link rel="stylesheet" href="./style.css?v=sky-depth1">
+  <script type="module" src="./atlas.mjs?v=sky-depth1"></script>
 </head>
 <body>
 <div id="viewport">
@@ -129,6 +129,7 @@
                 <button type="button" id="today">今日</button>
                 <button type="button" id="prev" aria-label="1日前">−1日</button>
                 <button type="button" id="next" aria-label="1日後">+1日</button>
+                <div class="field playback-clock">シミュレーション時刻（JST）<time id="playback-simulation"></time></div>
               </div>
             </div>
           </section>
@@ -208,6 +209,7 @@
               <h3>星空・恒星空間</h3>
               <div class="catalog-checks">
                 <label><input type="checkbox" id="stars-visible" checked>背景の恒星</label>
+                <label><input type="checkbox" id="faint-stars-visible" checked>観測カタログの暗い恒星（地球視点・星空）</label>
                 <label><input type="checkbox" id="zodiac-visible" checked><span class="dashed-constellation">黄道十二星座（破線）</span></label>
                 <label><input type="checkbox" id="other-constellations-visible" checked>黄道十二星座以外</label>
                 <label><input type="checkbox" id="milky-way-visible" checked>天の川の帯</label>
@@ -249,8 +251,8 @@
                 <label class="field">天体を探す<select id="deep-select"><option value="">天体を選択</option></select></label>
                 <p id="deep-readout" class="physical-readout" hidden></p>
                 <div class="catalog-actions">
-                  <button id="deep-sky-view" type="button" disabled hidden>星空で方向を見る</button>
-                  <button id="deep-space-view" type="button" disabled hidden>恒星空間で見る</button>
+                  <button id="deep-sky-view" type="button" disabled>星空で方向を見る</button>
+                  <button id="deep-space-view" type="button" disabled>恒星空間で見る</button>
                   <a id="deep-source" hidden target="_blank" rel="noopener">観測資料 ↗</a>
                 </div>
               </section>
@@ -314,6 +316,8 @@
               <summary>データの出典・ライセンス</summary>
               <ul class="source-list">
                 <li><a href="https://ssd.jpl.nasa.gov/horizons/">NASA/JPL Horizons</a> · 惑星と探査機の位置データ</li>
+                <li><a href="https://github.com/astronexus/HYG-Database/tree/3bf37f4b2d5460e1278286320d1d62fab9b493c1/hyg">HYG v4.1（David Nash / Astronexus）</a> · 恒星10万件の方向・等級・色（加工済み、<a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>）</li>
+                <li><a href="https://physics.mcmaster.ca/Fac_Harris/mwgc.dat">Harris 1996 (2010 edition), AJ 112, 1487</a> · 球状星団までの距離</li>
                 <li><a href="https://ssd.jpl.nasa.gov/planets/approx_pos.html">NASA/JPL 惑星位置の近似式</a> · 推定誤差と有効期間</li>
                 <li><a href="https://ssd.jpl.nasa.gov/planets/phys_par.html">NASA/JPL 惑星の物理データ</a> · 質量と平均半径</li>
                 <li><a href="./LICENSE-d3-celestial.txt">d3-celestial · 88星座・恒星の位置／等級・メシエ天体（BSD 3-Clause）</a></li>
