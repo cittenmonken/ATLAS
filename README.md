@@ -131,3 +131,10 @@ Horizonsの収録範囲外では [NASA/JPLの近似軌道要素 Table 1](https:/
 - 出典は David Nash / Astronexus の [HYG Database v4.1](https://github.com/astronexus/HYG-Database/tree/3bf37f4b2d5460e1278286320d1d62fab9b493c1/hyg)（2026年12月9日取得）です。加工済みの `hyg-v41-sky.txt` は [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) です。太陽と収録済みのHIP番号、重複HIP番号を除き、見かけのV等級が明るい順に10万件を収録しました（元データで0.96〜9.8等）。
 - J2000の赤経・赤緯はそれぞれ16ビットに量子化、V等級は0.1等刻み、B−V色指数は5段階（未収録は別色）に変換しました。距離と固有運動は使いません。地球視点では地平線・昼・薄明の描画に従い、暗い星もディスプレイで識別できる明るさで表示します。
 - 追加した球状星団の距離は [Harris 1996 (2010 edition), AJ 112, 1487](https://physics.mcmaster.ca/Fac_Harris/mwgc.dat) の太陽からの距離を100光年単位に丸めています。M6は [NASA APOD](https://science.nasa.gov/image-article/apod-2025-july-19-messier-6/)、M7・M11・M16は [NASA Hubble Messier Catalog](https://science.nasa.gov/mission/hubble/science/explore-the-night-sky/hubble-messier-catalog/) の概算値です。距離がある天体は3Dビューで空間座標を使い、方向だけ収録した天体は星空・地球視点で表示します。
+
+### 太陽系の背景恒星と天の川
+
+- 太陽系ビューの追加恒星は、David Nash / Astronexus の [AT-HYG v3.2](https://github.com/astronexus/ATHYG-Database/tree/650346e2bc57f664eb411bc5f44ffd94b8006af2/data) のCSV 2分割版から2026年12月9日に生成しました。太陽・HYG登録星・Hipparcos登録星を除き、距離の数値がある観測星のうち、カタログ上で太陽に近い順に15万件（約5〜184 pc、見かけの等級約4.8〜13.9）を選んでいます。
+- `athyg-v32-solar.txt` は [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) の加工済みデータです。J2000の赤経・赤緯を16ビット、見かけの等級（ソースによりV・VT）を0.1等刻み、色指数（B−V・BT−VT）を5段階と欠損色に変換しています。星は遠景として方向を投影します。距離は収録対象の選定に用い、太陽系内の移動で生じる恒星の視差は省略しています。元のCSVを同じ順序で指定すると `python3 scripts/build-solar-stars.py athyg_v32-1.csv.gz athyg_v32-2.csv.gz` で再生成できます。
+- AT-HYGの [原データのクレジット](https://github.com/astronexus/ATHYG-Database/blob/650346e2bc57f664eb411bc5f44ffd94b8006af2/ACKNOWLEDGMENTS.md) を参照してください。This work has made use of data from the European Space Agency (ESA) mission Gaia (https://www.cosmos.esa.int/gaia), processed by the Gaia Data Processing and Analysis Consortium (DPAC, https://www.cosmos.esa.int/web/gaia/dpac/consortium). Funding for the DPAC has been provided by national institutions, in particular the institutions participating in the Gaia Multilateral Agreement.
+- 天の川は銀河座標に沿って、円盤・中心部の光・暗黒帯を模式的に描画します。初期カメラと「太陽と天の川を表示」は、約30°西の銀経方向にある銀河面を太陽系と同じ視野に収めます。

@@ -7,9 +7,12 @@ import {smallBodies} from '../small-bodies.mjs';
 import {constellations} from '../zodiac.mjs';
 import {observedStars} from '../observed-stars.mjs';
 import {deepSkyCatalog} from '../deep-sky.mjs';
-import {decodeFaintStars,faintStarCount} from '../faint-stars.mjs';
+import {decodeFaintStars,faintStarCount,solarStarCount} from '../faint-stars.mjs';
 import {solveKepler} from '../orbits.mjs';
 import {daysFromTdbEpoch} from '../time-scale.mjs';
+import {camera,dot,sceneFrame,solarCamera,solarProjection,skyProjection} from '../space.mjs';
+import {galacticDirection} from '../observer.mjs';
+import {milkyWayIntensity,solarOverview} from '../solar-milky-way.mjs';
 
 function binary(distance,speed,blackHoleMass) {
   const sun={id:'sun',...physical.sun,p:[0,0,0],v:[0,0,0],active:true};
@@ -96,4 +99,40 @@ test('the bundled HYG catalog decodes 100,000 valid, normalized star directions'
     assert.ok(Math.abs(Math.hypot(vectors[i],vectors[i+1],vectors[i+2])-1)<1e-6);
   }
   assert.throws(()=>decodeFaintStars('AAAA'),/catalog length/);
+});
+
+test('the bundled solar catalog holds 150,000 local star directions',()=>{
+  const encoded=readFileSync(new URL('../athyg-v32-solar.txt',import.meta.url),'ascii');
+  const {vectors,styles}=decodeFaintStars(encoded,solarStarCount,14);
+  assert.equal(styles.length,150_000);
+  assert.equal(vectors.length,450_000);
+  assert.ok(new Set(styles).size>24);
+  const axes=camera(solarOverview.yaw,solarOverview.elevation);
+  const width=390, height=844, frame=sceneFrame(width,height,180,130);
+  let inView=0;
+  for (let i=0;i<vectors.length;i+=3) {
+    const vector=vectors.subarray(i,i+3);
+    assert.ok(Math.abs(Math.hypot(...vector)-1)<1e-6);
+    const star=skyProjection(vector,axes,1.2,width,height,frame);
+    if (star.visible && star.x>=0 && star.x<width && star.y>=frame.top && star.y<frame.bottom) inView++;
+  }
+  assert.ok(inView>5_000);
+});
+
+test('the default solar camera can frame the Sun and the inner Milky Way together',()=>{
+  const axes=camera(solarOverview.yaw,solarOverview.elevation);
+  const forward=axes.front.map(component=>-component);
+  const latitude=Math.asin(dot(forward,galacticDirection(0,Math.PI/2)));
+  assert.ok(Math.abs(latitude+Math.PI/15)<1e-10);
+  assert.ok(milkyWayIntensity(-Math.PI/6,.045)>.3);
+  assert.ok(milkyWayIntensity(-Math.PI/6,1)<.005);
+  for (const [width,height] of [[320,568],[390,844],[1024,768],[1366,768]]) {
+    const frame=sceneFrame(width,height,160,130);
+    const view=solarCamera(1,width,height,frame,[0,0]);
+    const sun=solarProjection([0,0,0],axes,[0,0,0],view);
+    const band=skyProjection(galacticDirection(-Math.PI/6,0),axes,1.2,width,height,frame);
+    assert.ok(sun.visible && sun.x===frame.cx && sun.y===frame.cy);
+    assert.ok(band.visible && band.x>0 && band.x<width && band.y>frame.top && band.y<frame.bottom);
+    assert.ok(Math.hypot(sun.x-band.x,sun.y-band.y)>20);
+  }
 });

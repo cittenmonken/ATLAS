@@ -1,25 +1,26 @@
-// Each HYG record stores unsigned 16-bit RA and Dec, a 0.1-mag V value
+// Each record stores unsigned 16-bit RA and Dec, a 0.1-mag value
 // offset by +2 mag, and a B−V palette index. Catalog metadata is in README.md.
 import {eclipticDirection} from './zodiac.mjs?v=catalog1';
 
 const recordSize=6;
 export const faintStarCount=100_000;
+export const solarStarCount=150_000;
 const colors=['231,234,243','188,218,255','220,232,255','255,244,221','255,208,154','255,174,121'];
 
-export function decodeFaintStars(encoded) {
+export function decodeFaintStars(encoded,count=faintStarCount,brightnessLimit=11) {
   const raw=atob(encoded);
-  if (raw.length!==recordSize*faintStarCount) throw new Error('Invalid HYG catalog length');
-  const vectors=new Float32Array(faintStarCount*3);
-  const styles=new Uint8Array(faintStarCount);
-  for (let i=0;i<faintStarCount;i++) {
+  if (raw.length!==recordSize*count) throw new Error('Invalid star catalog length');
+  const vectors=new Float32Array(count*3);
+  const styles=new Uint8Array(count);
+  for (let i=0;i<count;i++) {
     const p=i*recordSize;
     const ra=(raw.charCodeAt(p)*256+raw.charCodeAt(p+1))*360/65536;
     const dec=(raw.charCodeAt(p+2)*256+raw.charCodeAt(p+3))*180/65535-90;
     const magnitude=raw.charCodeAt(p+4)/10-2;
     const color=raw.charCodeAt(p+5);
-    if (color>=colors.length) throw new Error('Invalid HYG color index');
+    if (color>=colors.length) throw new Error('Invalid star color index');
     vectors.set(eclipticDirection([ra,dec]),i*3);
-    const brightness=Math.max(0,Math.min(7,Math.round(11-magnitude)));
+    const brightness=Math.max(0,Math.min(7,Math.round(brightnessLimit-magnitude)));
     styles[i]=brightness*colors.length+color;
   }
   return {vectors,styles};

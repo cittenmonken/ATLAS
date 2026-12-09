@@ -1,6 +1,7 @@
 import {daysFromTdbEpoch} from './time-scale.mjs';
 import {observedStars} from './observed-stars.mjs';
-import {createFaintStarLayer,decodeFaintStars} from './faint-stars.mjs?v=1';
+import {createFaintStarLayer,decodeFaintStars,solarStarCount} from './faint-stars.mjs?v=2';
+import {createSolarMilkyWay,solarOverview} from './solar-milky-way.mjs?v=1';
 import {deepSkyCatalog} from './deep-sky.mjs?v=sky-depth1';
 import {DEFAULT_OBSERVER,localObserver,observerAxes,sunAltitude,skyPeriod,horizonMask,galacticDirection,galaxyStars,galacticAngle,milkyWayGlow,SOLAR_RADIUS_KPC} from './observer.mjs?v=galaxy1';
 import {DEFAULT_ENVIRONMENT,PHYSICAL_CONSTANTS,equilibriumTemperature,modelIssue,validConstants,validEnvironment} from './environment.mjs?v=settings3';
@@ -92,8 +93,7 @@ let trails = new Map();
 let nextSample = 0;
 let flashes = [];
 let flashFrame = 0;
-let yaw = DEFAULT_YAW;
-let elevation = DEFAULT_ELEVATION;
+let {yaw,elevation}=solarOverview;
 let focus = false;
 let zoom = 1;
 let allowLongRange=false;
@@ -124,24 +124,23 @@ const stellarCatalog=observedStars.map(([hip,ra,dec,magnitude,bv])=>({
 }));
 const starColorByHip=new Map(stellarCatalog.map(star=>[star.hip,star.color]));
 const backgroundStars=stellarCatalog.filter(star=>!constellationHip.has(star.hip));
-let faintStarLayer;
-let faintStarRequest;
-let faintStarRetryAt=0;
-function loadFaintStars() {
-  if (faintStarRequest || faintStarLayer || Date.now()<faintStarRetryAt) return;
-  faintStarRequest=fetch(new URL('./hyg-v41-sky.txt',import.meta.url)).then(response=>{
-    if (!response.ok) throw new Error('HYG catalog unavailable');
+const solarStars={filename:'athyg-v32-solar.txt',count:solarStarCount,brightnessLimit:14};
+const nightStars={filename:'hyg-v41-sky.txt'};
+let solarMilkyWay;
+function loadBackgroundStars(catalog) {
+  if (catalog.request || catalog.layer || Date.now()<(catalog.retryAt ?? 0)) return;
+  catalog.request=fetch(new URL(catalog.filename,import.meta.url)).then(response=>{
+    if (!response.ok) throw new Error('Star catalog unavailable');
     return response.text();
   }).then(data=>{
-    faintStarLayer=createFaintStarLayer(decodeFaintStars(data));
-    if (viewMode==='earth' || viewMode==='sky') draw();
+    catalog.layer=createFaintStarLayer(decodeFaintStars(data,catalog.count,catalog.brightnessLimit));
+    if (catalog===solarStars ? viewMode==='solar' : viewMode==='earth' || viewMode==='sky') draw();
   }).catch(()=>{
-    faintStarRetryAt=Date.now()+30_000;
+    catalog.retryAt=Date.now()+30_000;
   }).finally(()=>{
-    faintStarRequest=undefined;
+    catalog.request=undefined;
   });
 }
-
 let searchedStar;
 const skyFigures = constellations.map(figure=>{
   const points = [...new Set(figure.lines.flat())];
@@ -406,14 +405,17 @@ function drawSky(axes,background=false,opacity=1,view=solarView) {
   skyHits = [];
   context.save();
   const focal=Math.min(width,viewFrame.height)*.5*skyZoom;
-  if (starsVisible && !background && get('faint-stars-visible').checked) {
-    if (faintStarLayer) {
-      context.globalAlpha=opacity;
-      faintStarLayer(context,axes,frame,focal,width,height);
-    } else loadFaintStars();
+  const solarBackdrop=background && viewMode==='solar';
+  const showCatalog=solarBackdrop ? get('solar-stars-visible').checked : !background && get('faint-stars-visible').checked;
+  if (showCatalog && (solarBackdrop || starsVisible)) {
+    const catalog=solarBackdrop ? solarStars : nightStars;
+    if (catalog.layer) {
+      context.globalAlpha=(solarBackdrop ? .96 : 1)*opacity;
+      catalog.layer(context,axes,frame,focal,width,height);
+    } else loadBackgroundStars(catalog);
   }
   if (starsVisible) drawObservedStars(axes,frame,focal,
-    background ? 4.9 : 6,(background ? .65 : 1)*opacity);
+    background && !solarBackdrop ? 4.9 : 6,(background ? .75 : 1)*opacity);
   context.globalAlpha = (background ? .56 : 1)*opacity;
 
   for (const figure of skyFigures) {
@@ -923,7 +925,7 @@ function setScene(next) {
   trackingView = undefined;
   const saved = savedScenes.get(next);
   ({target,zoom,yaw,elevation,viewOffset} = saved ?? {
-    target:[0,0,0],zoom:1,yaw:DEFAULT_YAW,elevation:DEFAULT_ELEVATION,viewOffset:[0,0]
+    target:[0,0,0],zoom:1,...(next==='solar' ? solarOverview : {yaw:DEFAULT_YAW,elevation:DEFAULT_ELEVATION}),viewOffset:[0,0]
   });
   if (next==='earth' && !saved) {
     yaw=Math.PI;
@@ -1324,8 +1326,10 @@ function draw() {
     }
     return;
   }
-  const solarSkyZoom=solarView.focal/(Math.min(width,viewFrame.height)*.5);
-  drawMilkyWay(axes,.78,solarSkyZoom,{...viewFrame,cx:solarView.cx,cy:solarView.cy});
+  if (get('milky-way-visible').checked) {
+    solarMilkyWay ??= createSolarMilkyWay();
+    solarMilkyWay(context,axes,solarView,width,height);
+  }
   drawSky(axes,true);
   if (moonSystem) {
     drawMoonSystem(axes);
@@ -2421,6 +2425,24 @@ get('deep-space-view').addEventListener('click',()=>{
 });
 get('milky-way-visible').addEventListener('change',draw);
 get('faint-stars-visible').addEventListener('change',draw);
+get('solar-stars-visible').addEventListener('change',draw);
+get('solar-milky-way').addEventListener('click',()=>{
+  setScene('solar');
+  if (moonSystem) closeMoonSystem();
+  if (focus) toggleFocus();
+  tracking=undefined;
+  trackingView=undefined;
+  const position=bodyVector(sun);
+  target=position ? solarPoint(position) : [0,0,0];
+  solarOffset=[0,0];
+  ({yaw,elevation}=solarOverview);
+  zoom=1;
+  get('milky-way-visible').checked=true;
+  get('planets-visible').checked=true;
+  if (!wideScreen?.matches) setSheet(false);
+  update();
+});
+
 
 for (const name of ['solar','earth','stars','sky']) {
   get('view-'+name).addEventListener('click',()=>{
