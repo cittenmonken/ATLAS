@@ -5,6 +5,7 @@ import {createHash} from "node:crypto";
 import {galacticDiskOpacity,galacticFrame,GALAXY_UNIT_PC,SUN_HEIGHT_PC} from "../galactic-frame.mjs";
 import {decodeLocalStars,starInSky} from "../local-stars.mjs";
 import {advance,AU_KM,G,mechanicalEnergy,physical,schwarzschildRadius} from '../dynamics.mjs';
+import {PHYSICAL_CONSTANTS} from '../environment.mjs';
 import {circularVelocity,validCustomBody} from '../playground.mjs';
 import {smallBodies} from '../small-bodies.mjs';
 import {constellations} from '../zodiac.mjs';
@@ -52,10 +53,27 @@ test('a custom black hole on a close plunge captures the Sun and grows',()=>{
 
 test('a light black hole crossing a stellar surface does not instantly eat the star',()=>{
   const state=binary(.008,[-100*86400/AU_KM,0,0],physical.earth.mass);
+  state.allowNewtonianApproximation=true;
   advance(state,2,500);
   assert.equal(state.lastIssue,'compact-interior');
   assert.ok(state.bodies.every(body=>body.active));
   assert.equal(state.events.length,0);
+});
+
+test('the Newtonian speed warning can be accepted without disabling numerical checks',()=>{
+  const state=binary(1,[0,0,0],physical.earth.mass);
+  state.environment={constants:{...PHYSICAL_CONSTANTS,lightSpeed:300}};
+  const draft=structuredClone(state);
+  advance(draft,1);
+  assert.equal(draft.lastIssue,'relativity');
+
+  state.allowNewtonianApproximation=true;
+  assert.ok(advance(state,1)>.99);
+  assert.equal(state.lastIssue,'');
+
+  state.bodies[1].v[0]=Infinity;
+  assert.equal(advance(state,1),0);
+  assert.equal(state.lastIssue,'non-finite');
 });
 
 test('Kepler solver converges for highly eccentric bound orbits',()=>{

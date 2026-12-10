@@ -6,7 +6,7 @@ import {createFaintStarLayer,decodeFaintStars,solarStarCount} from './faint-star
 import {createSolarMilkyWay,solarOverview} from './solar-milky-way.mjs?v=2';
 import {deepSkyCatalog} from './deep-sky.mjs?v=sky-depth1';
 import {DEFAULT_OBSERVER,localObserver,observerAxes,sunAltitude,skyPeriod,horizonMask,galacticDirection,galaxyStars,galacticAngle,milkyWayGlow,SOLAR_RADIUS_KPC} from './observer.mjs?v=galaxy1';
-import {DEFAULT_ENVIRONMENT,PHYSICAL_CONSTANTS,equilibriumTemperature,modelIssue,validConstants,validEnvironment} from './environment.mjs?v=settings3';
+import {DEFAULT_ENVIRONMENT,PHYSICAL_CONSTANTS,equilibriumTemperature,modelIssue,validConstants,validEnvironment} from './environment.mjs?v=newton-warning1';
 import {probes} from './probes.mjs?v=horizons1';
 import {planetState} from './ephemeris.mjs?v=2';
 import {CUSTOM_LIMITS,CUSTOM_LOOKS,circularVelocity,drawCustomSphere,launchVelocity,screenPlanePoint,validCustomBody} from './playground.mjs?v=5';
@@ -19,7 +19,7 @@ import {nearbyStars} from './nearby-stars.mjs?v=realspace1';
 import {createGlobes} from './globes.mjs?v=observations1';
 import {constellations,eclipticDirection,LIGHT_YEARS_PER_PC,stars as catalogStars,stellarPosition} from './zodiac.mjs?v=catalog1';
 import {belts,beltPoint,forHost,moons,moonPoint,rings,smallBodies,smallOrbit} from './catalog.mjs?v=observations1';
-import {advance, applyProperties, AU_KM, gravityOf, instantaneous,mechanicalEnergy,schwarzschildRadius,LIMITS,orbitEllipse,physical,startExperiment} from './dynamics.mjs?v=observations1';
+import {advance, applyProperties, AU_KM, gravityOf, instantaneous,mechanicalEnergy,schwarzschildRadius,LIMITS,orbitEllipse,physical,startExperiment} from './dynamics.mjs?v=newton-warning1';
 
 import {setLateStellarAge,stellarNames,stellarTimeLeft} from './phenomena.mjs?v=constants1';
 import {drawBlackHole,drawBlastFront,drawDebris,drawTransient} from './effects.mjs?v=inspector1';
@@ -2121,17 +2121,50 @@ function updateEnvironment() {
 const constantFields = Object.keys(PHYSICAL_CONSTANTS);
 const calculationMessages = {
   bounds:'温度は0〜3000 K、密度は0〜0.001 kg/m³、各定数は標準値の10⁻⁶〜10⁶倍の範囲で指定してください。入力前の状態から再開できます。',
-  relativity:'天体の速度が設定した光速の30%に達しました。ニュートン力学の近似範囲を超えるため、一時停止しました。初速度を下げるか、質量や天体間の距離を調整してください。',
+  relativity:'天体または爆発の衝撃波の速度が、設定した光速の30%以上になりました。ATLASがニュートン力学の近似範囲の目安としている速度を超えています。続行すると同じモデルで計算するため、軌道や衝突の結果に大きな誤差が生じる場合があります。',
   'compact-interior':'小さなブラックホールが天体の内部に入る位置に達しました。内部の密度や降着を扱う計算が必要なため、直前の状態で停止しました。',
   'non-finite':'この条件では有効な数値を保てませんでした。最後に計算できた状態で停止しました。定数や天体の設定を戻して再開できます。',
   budget:'指定した進行倍率に計算が追いつきませんでした。最後に計算できた状態で停止しました。倍率を下げるか、定数や天体の設定を調整してください。'
 };
 
-function showCalculationIssue(reason) {
+const calculationDialog=get('calculation-dialog');
+const continueCalculation=get('continue-calculation');
+let pendingCalculation;
+
+function showCalculationIssue(reason,resume) {
   setRunning(false);
-  const dialog=get('calculation-dialog');
+  pendingCalculation=reason==='relativity' ? resume : undefined;
+  continueCalculation.hidden=!pendingCalculation;
+  fieldValue('calculation-title',pendingCalculation ? 'ニュートン力学の近似範囲を超えました' : '計算を一時停止しました');
   fieldValue('calculation-reason',calculationMessages[reason]);
-  if (!dialog.open) dialog.showModal();
+  if (!calculationDialog.open) calculationDialog.showModal();
+}
+
+calculationDialog.addEventListener('close',()=>{
+  if (!calculationDialog.open) pendingCalculation=undefined;
+});
+continueCalculation.addEventListener('click',()=>{
+  const resume=pendingCalculation;
+  pendingCalculation=undefined;
+  calculationDialog.close();
+  resume?.();
+});
+
+function applyCalculationSettings(state,apply) {
+  const issue=modelIssue(state);
+  if (!issue) {
+    apply();
+    return;
+  }
+  if (issue==='relativity') {
+    showCalculationIssue(issue,()=>{
+      state.allowNewtonianApproximation=true;
+      apply();
+      setScene('solar');
+      setRunning(true);
+      update();
+    });
+  } else showCalculationIssue(issue);
 }
 
 function fillConstants(constants) {
@@ -2148,24 +2181,26 @@ function applyEnvironment(restoreConstants=false) {
     return;
   }
   const next={temperature,density,constants};
-  if (density || experiment || constants.gravity!==PHYSICAL_CONSTANTS.gravity || constants.lightSpeed!==PHYSICAL_CONSTANTS.lightSpeed) {
-    const candidate=experiment ?? startExperiment(bodies,time);
-    const issue=modelIssue({...candidate,environment:next});
-    if (issue) {showCalculationIssue(issue);return;}
-    experiment=candidate;
-    experiment.tracers ??= initializeTracers(experiment,AU_KM);
-    experiment.environment=next;
-    syncProperties();
-    samplePaths(true);
-  }
-  setRunning(false);
-  environment=next;
-  fillConstants(constants);
-  if (restoreConstants) {
-    get('environment-temperature').value=String(temperature);
-    get('environment-density').value=String(density);
-  }
-  update();
+  const usesExperiment=density || experiment || constants.gravity!==PHYSICAL_CONSTANTS.gravity || constants.lightSpeed!==PHYSICAL_CONSTANTS.lightSpeed;
+  const state=usesExperiment ? {...(experiment ?? startExperiment(bodies,time)),environment:next} : undefined;
+  const apply=()=>{
+    setRunning(false);
+    environment=next;
+    if (state) {
+      experiment=state;
+      experiment.tracers ??= initializeTracers(experiment,AU_KM);
+      syncProperties();
+      samplePaths(true);
+    }
+    fillConstants(constants);
+    if (restoreConstants) {
+      get('environment-temperature').value=String(temperature);
+      get('environment-density').value=String(density);
+    }
+    update();
+  };
+  if (state) applyCalculationSettings(state,apply);
+  else apply();
 }
 
 get('environment-form').addEventListener('submit',event=>{
@@ -2174,7 +2209,7 @@ get('environment-form').addEventListener('submit',event=>{
 });
 get('reset-constants').addEventListener('click',()=>applyEnvironment(true));
 
-function evolve(days) {
+function evolve(days,resume) {
   if (!experiment) {
     time = clamp(time+days*DAY);
     return days;
@@ -2185,7 +2220,10 @@ function evolve(days) {
   const elapsed = advance(draft,days,160,started+28);
   physicsMs = performance.now()-started;
   if (draft.lastIssue) {
-    showCalculationIssue(draft.lastIssue);
+    showCalculationIssue(draft.lastIssue,()=>{
+      experiment.allowNewtonianApproximation=true;
+      resume();
+    });
     return 0;
   }
   draft.events=experiment.events.concat(draft.events);
@@ -2238,10 +2276,11 @@ function tick(now) {
   if (!running) return;
   if (previous !== undefined) {
     const days = Math.min((now-previous)/1000,.1)*Number(get('speed').value);
-    const elapsed=evolve(days);
+    const elapsed=evolve(days,()=>setRunning(true));
     if (!running) {update();return;}
-    slowCalculationMs=elapsed<days*.7 ? slowCalculationMs+Math.min(now-previous,100) : 0;
-    if (slowCalculationMs>1300) {
+    const fallingBehind=elapsed<days*.7 || (experiment && physicsMs>=50);
+    slowCalculationMs=fallingBehind ? slowCalculationMs+Math.min(now-previous,100) : 0;
+    if (slowCalculationMs>1300 || (experiment && physicsMs>=250)) {
       showCalculationIssue('budget');
       update();
       return;
@@ -2751,15 +2790,15 @@ get('properties').addEventListener('submit', event => {
     get('experiment-result').textContent = '質量・半径・速度倍率を入力欄の範囲内で指定してください。';
     return;
   }
-  const issue=modelIssue(state);
-  if (issue) {showCalculationIssue(issue);return;}
-  setRunning(false);
-  setStatus();
-  experiment = state;
-  samplePaths(true);
-  syncProperties();
-  get('experiment-result').textContent = '値を反映しました。再生または「+1日」で重力実験を進められます。';
-  update();
+  applyCalculationSettings(state,()=>{
+    setRunning(false);
+    setStatus();
+    experiment = state;
+    samplePaths(true);
+    syncProperties();
+    get('experiment-result').textContent = '値を反映しました。再生または「+1日」で重力実験を進められます。';
+    update();
+  });
 });
 get('late-age').addEventListener('click',() => {
   if (!experiment || !setLateStellarAge(experiment)) return;
@@ -2869,17 +2908,20 @@ for (const id of ['play','quick-play']) {
   });
 }
 get('prev').addEventListener('click', () => setTime(time - DAY));
-get('next').addEventListener('click', () => {
+function stepForward() {
   if (!experiment) {
     setTime(time+DAY);
     return;
   }
   setRunning(false);
-  const days = evolve(1);
-  if (!get('calculation-dialog').open && days<.01) showCalculationIssue('budget');
-  else if (!get('calculation-dialog').open) setStatus(days < 1-1e-9 ? '接近中の天体を細かい刻みで計算しています。' : '');
+  const days=evolve(1,stepForward);
+  if (!calculationDialog.open) {
+    if (days<.01 || physicsMs>=250) showCalculationIssue('budget');
+    else setStatus(days < 1-1e-9 ? '接近中の天体を細かい刻みで計算しています。' : '');
+  }
   update();
-});
+}
+get('next').addEventListener('click',stepForward);
 get('today').addEventListener('click', () => setTime(today()));
 const resetTimeDialog=get('reset-time-dialog');
 get('reset-time').addEventListener('click',()=>{
@@ -3136,56 +3178,49 @@ playgroundForm.addEventListener('submit',event=>{
     return;
   }
   const nextBodies=existing ? state.bodies.map(entry=>entry===existing ? candidate : entry) : [...state.bodies,candidate];
-  const issue=modelIssue({...state,environment,bodies:nextBodies});
-  if (issue) {
-    if (existing) fieldValue('custom-status',calculationMessages[issue]);
-    else {
+  const proposed={...state,environment,bodies:nextBodies};
+  applyCalculationSettings(proposed,()=>{
+    if (existing) {
+      Object.assign(existing,candidate);
+      experiment.allowNewtonianApproximation=proposed.allowNewtonianApproximation;
+      Object.assign(editingBody,{name,look,color:CUSTOM_LOOKS[look]});
+      quickOptions.get(id).textContent=name;
+      const button=controls.get(id);
+      button.lastElementChild.textContent=name;
+      button.firstElementChild.style.setProperty('--body',editingBody.color);
+      if (positionChanged) trails.set(id,[[...candidate.p]]);
       playground.close();
-      showCalculationIssue(issue);
+      selectBody(editingBody);
+      fieldValue('experiment-result',name+'の変更を保存しました。');
+      return;
     }
-    return;
-  }
-  if (existing) {
-    Object.assign(existing,candidate);
-    Object.assign(editingBody,{name,look,color:CUSTOM_LOOKS[look]});
-    quickOptions.get(id).textContent=name;
-    const button=controls.get(id);
-    button.lastElementChild.textContent=name;
-    button.firstElementChild.style.setProperty('--body',editingBody.color);
-    if (positionChanged) trails.set(id,[[...candidate.p]]);
+    const body={id,name,look,en:'宇宙遊泳で作成',color:CUSTOM_LOOKS[look]};
+    createdSequence++;
+    proposed.tracers ??= initializeTracers(proposed,AU_KM);
+    experiment=proposed;
+    createdBodies.set(id,body);
+    addBodyControl(body,get('custom-bodies'));
+    get('custom-picker').hidden=false;
+    if (createdBodies.size===1) quickBody.append(createdOptions);
+    const option=document.createElement('option');
+    option.value=id;
+    option.textContent=name;
+    createdOptions.append(option);
+    quickOptions.set(id,option);
+    setRunning(false);
+    setScene('solar');
+    if (moonSystem) closeMoonSystem();
+    if (focus) toggleFocus();
+    tracking=undefined;
+    trackingView=undefined;
+    target=solarPoint(candidate.p);
+    solarOffset=[0,0];
+    setStatus();
+    samplePaths(true);
     playground.close();
-    selectBody(editingBody);
-    fieldValue('experiment-result',name+'の変更を保存しました。');
-    return;
-  }
-  const body={id,name,look,en:'宇宙遊泳で作成',color:CUSTOM_LOOKS[look]};
-  createdSequence++;
-  state.environment=environment;
-  state.tracers ??= initializeTracers(state,AU_KM);
-  state.bodies.push(candidate);
-  experiment=state;
-  createdBodies.set(id,body);
-  addBodyControl(body,get('custom-bodies'));
-  get('custom-picker').hidden=false;
-  if (createdBodies.size===1) quickBody.append(createdOptions);
-  const option=document.createElement('option');
-  option.value=id;
-  option.textContent=name;
-  createdOptions.append(option);
-  quickOptions.set(id,option);
-  setRunning(false);
-  setScene('solar');
-  if (moonSystem) closeMoonSystem();
-  if (focus) toggleFocus();
-  tracking=undefined;
-  trackingView=undefined;
-  target=solarPoint(candidate.p);
-  solarOffset=[0,0];
-  setStatus();
-  samplePaths(true);
-  playground.close();
-  selectBody(body);
-  get('experiment-result').textContent=name+'を配置しました。再生すると軌道の計算を開始します。';
+    selectBody(body);
+    get('experiment-result').textContent=name+'を配置しました。再生すると軌道の計算を開始します。';
+  });
 });
 
 sky.addEventListener('contextmenu',event=>{

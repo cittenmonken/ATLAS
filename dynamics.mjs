@@ -1,4 +1,4 @@
-import {applyGasDrag,modelIssue,PHYSICAL_CONSTANTS} from './environment.mjs?v=settings3';
+import {applyGasDrag,modelIssue,PHYSICAL_CONSTANTS} from './environment.mjs?v=newton-warning1';
 import {advanceTracers} from './tracers.mjs?v=observations1';
 import {DAY, MIN, MAX, LONG_MAX, elements, position} from './orbits.mjs?v=observations1';
 import {planetState} from './ephemeris.mjs?v=2';
