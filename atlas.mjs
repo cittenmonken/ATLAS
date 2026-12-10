@@ -249,7 +249,7 @@ for (const [label,options] of [
 }
 quickBody.value = selected.id;
 
-for (const body of bodies) {
+function addBodyControl(body,group) {
   const button = document.createElement('button');
   button.type = 'button';
   button.setAttribute('aria-pressed', 'false');
@@ -257,11 +257,17 @@ for (const body of bodies) {
   dot.className = 'dot';
   dot.style.setProperty('--body', body.color);
   dot.setAttribute('aria-hidden', 'true');
-  button.append(dot, body.name);
-  button.addEventListener('click', () => selectBody(body));
+  const name = document.createElement('span');
+  name.textContent = body.name;
+  button.append(dot, name);
+  button.addEventListener('click', () => {
+    if (createdBodies.has(body.id)) setScene('solar');
+    selectBody(body);
+  });
   controls.set(body.id, button);
-  get('bodies').append(button);
+  group.append(button);
 }
+for (const body of bodies) addBodyControl(body,get('bodies'));
 
 function today() {
   return clamp(Math.floor((Date.now() + JST) / DAY) * DAY - JST);
@@ -279,6 +285,7 @@ function setStatus(message = '') {
 function selectBody(body,explicit=true) {
   if (moonSystem && moonSystem !== body) closeMoonSystem();
   selected = body;
+  closeObjectPopup();
   if (explicit) showBodyHud = true;
   if (quickOptions.has(body.id)) quickBody.value = body.id;
   if (body.group) get('small-select').value = body.id;
@@ -1367,7 +1374,7 @@ function draw() {
   const axes = camera(yaw,elevation);
   const headerHeight=get('atlas-header').offsetHeight
     +(get('events-panel').hidden ? 0 : (get('events-panel').querySelector?.('summary')?.offsetHeight ?? 35)+8);
-  get('body-hud').style.setProperty('--top-controls-height',headerHeight+'px');
+  sky.style.setProperty('--top-controls-height',headerHeight+'px');
   viewFrame = sceneFrame(width,height,headerHeight+8,wideScreen?.matches ? 58 : get('sheet-header').offsetHeight+68);
   if (viewMode!=='solar') {
     viewFrame={...viewFrame,cx:viewFrame.cx+viewOffset[0],cy:viewFrame.cy+viewOffset[1]};
@@ -1660,10 +1667,14 @@ function details(reference) {
 }
 
 function updateHud(values,name=bodyName(selected.id)) {
+  const customSelected=createdBodies.has(selected.id);
+  const editable=customSelected && Boolean(getState(selected)?.active);
+  get('custom-body-actions').hidden=!customSelected;
+  get('picker-edit-custom').disabled=!editable;
   const hud = get('body-hud');
   hud.hidden = !showBodyHud || viewMode!=='solar';
   if (hud.hidden) return;
-  get('edit-custom-body').hidden = Boolean(moonSystem) || !createdBodies.has(selected.id) || !getState(selected)?.active;
+  get('edit-custom-body').hidden = Boolean(moonSystem) || !editable;
   if (getState(selected)?.active === false) name += '（消滅）';
   fieldValue('hud-name',name);
   fieldValue('hud-time',new Date(time+JST).toISOString().slice(0,19).replace('T',' ')+' JST');
@@ -2458,13 +2469,15 @@ function showObjectPopup(entry,x,y) {
     objectPhoto.src=entry.photo.image;
     fieldValue('object-credit',entry.photo.credit+' · CC BY 4.0');
   } else objectPhoto.removeAttribute('src');
+  showBodyHud=false;
+  get('body-hud').hidden=true;
   objectPopup.hidden=false;
   objectPopup.scrollTop=0;
   positionObjectPopup(x,y);
 }
 function positionObjectPopup(x,y) {
-  objectPopup.style.left=Math.max(8,Math.min(width-(objectPopup.offsetWidth || 208)-8,x+12))+'px';
-  objectPopup.style.top=Math.max(8,Math.min(height-(objectPopup.offsetHeight || 210)-8,y-12))+'px';
+  objectPopup.style.setProperty('--popup-left',Math.max(8,Math.min(width-(objectPopup.offsetWidth || 208)-8,x+12))+'px');
+  objectPopup.style.setProperty('--popup-top',Math.max(8,Math.min(height-(objectPopup.offsetHeight || 210)-8,y-12))+'px');
 }
 
 const normalizeSearch=text=>String(text ?? '').normalize('NFKC').toLowerCase().replace(/[\s-]+/g,'');
@@ -2780,7 +2793,12 @@ function resetExperiment(nextTime=time) {
   resetEffects();
   experiment = undefined;
   if (createdBodies.has(selected.id)) selected = earth;
-  for (const id of createdBodies.keys()) quickOptions.delete(id);
+  for (const id of createdBodies.keys()) {
+    quickOptions.delete(id);
+    controls.delete(id);
+  }
+  get('custom-bodies').replaceChildren();
+  get('custom-picker').hidden=true;
   createdBodies.clear();
   createdOptions.replaceChildren();
   createdOptions.remove?.();
@@ -2939,9 +2957,37 @@ function openPlayground(body) {
   playground.showModal();
 }
 get('playground-settings').addEventListener('click',()=>openPlayground());
-get('edit-custom-body').addEventListener('click',()=>{
+for (const id of ['edit-custom-body','picker-edit-custom']) {
+  get(id).addEventListener('click',()=>{
+    const body=createdBodies.get(selected.id);
+    if (body) openPlayground(body);
+  });
+}
+get('picker-delete-custom').addEventListener('click',()=>{
   const body=createdBodies.get(selected.id);
-  if (body) openPlayground(body);
+  if (!body || !window.confirm('「'+body.name+'」を削除しますか？')) return;
+  setRunning(false);
+  if (focus) toggleFocus();
+  if (tracking?.body.id===body.id) {
+    tracking=undefined;
+    trackingView=undefined;
+  }
+  experiment.bodies=experiment.bodies.filter(entry=>entry.id!==body.id);
+  createdBodies.delete(body.id);
+  trails.delete(body.id);
+  quickOptions.get(body.id).remove();
+  quickOptions.delete(body.id);
+  controls.get(body.id).remove();
+  controls.delete(body.id);
+  if (!createdBodies.size) {
+    createdOptions.remove();
+    get('custom-picker').hidden=true;
+  }
+  selectBody(earth,false);
+  showBodyHud=false;
+  get('body-hud').hidden=true;
+  fieldValue('experiment-result',body.name+'を削除しました。');
+  (get('custom-bodies').querySelector('button') ?? controls.get(earth.id)).focus({preventScroll:true});
 });
 get('custom-close').addEventListener('click',()=>playground.close());
 get('orbit-sketch-cancel').addEventListener('click',()=>{
@@ -3071,7 +3117,7 @@ playgroundForm.addEventListener('submit',event=>{
     return;
   }
   if (!existing && createdBodies.size>=CUSTOM_LIMITS.count) {
-    fieldValue('custom-status','配置できる天体は16個です。「標準モデルに戻す」を使うと作成済みの天体を消去できます。');
+    fieldValue('custom-status','配置できる天体は16個です。「天体を選択」からカスタム天体を削除できます。');
     return;
   }
   const id=existing?.id ?? 'atlas-custom-'+(createdSequence+1);
@@ -3103,6 +3149,9 @@ playgroundForm.addEventListener('submit',event=>{
     Object.assign(existing,candidate);
     Object.assign(editingBody,{name,look,color:CUSTOM_LOOKS[look]});
     quickOptions.get(id).textContent=name;
+    const button=controls.get(id);
+    button.lastElementChild.textContent=name;
+    button.firstElementChild.style.setProperty('--body',editingBody.color);
     if (positionChanged) trails.set(id,[[...candidate.p]]);
     playground.close();
     selectBody(editingBody);
@@ -3116,6 +3165,8 @@ playgroundForm.addEventListener('submit',event=>{
   state.bodies.push(candidate);
   experiment=state;
   createdBodies.set(id,body);
+  addBodyControl(body,get('custom-bodies'));
+  get('custom-picker').hidden=false;
   if (createdBodies.size===1) quickBody.append(createdOptions);
   const option=document.createElement('option');
   option.value=id;
@@ -3142,7 +3193,7 @@ sky.addEventListener('contextmenu',event=>{
 });
 sky.addEventListener('pointerdown', event => {
   const rightDrag=event.pointerType==='mouse' && event.button===2;
-  if (event.target.closest('button,select,label,#object-popup') || (event.button!==0 && !rightDrag)) return;
+  if (event.target.closest('button,select,label,#object-popup,#body-hud') || (event.button!==0 && !rightDrag)) return;
   closeObjectPopup();
   if (orbitSketch) {
     if (rightDrag) return;
@@ -3295,7 +3346,6 @@ const sheet = get('sheet');
 const handle = get('sheet-handle');
 const sheetHeader = get('sheet-header');
 const sheetClose = get('sheet-close');
-const sheetBackdrop = get('sheet-backdrop');
 const sheetContent = get('sheet-content');
 const sheetScroll = get('sheet-scroll');
 const sheetNow = get('sheet-now');
@@ -3371,7 +3421,6 @@ function setSheet(open, height) {
   writeSheetTime(sheetSimulation,time);
   writeSheetTime(playbackSimulation,time,true);
   viewport.toggleAttribute('data-panel-open',open);
-  sheetBackdrop.hidden = !open || Boolean(wideScreen?.matches);
   sheetContent.inert = !open;
   sheetContent.hidden = !open;
   if (open && activeSheetTab==='calculation') updateProcessing();
@@ -3413,13 +3462,11 @@ handle.addEventListener('click', event => {
   if (!suppressClick || event.detail === 0) setSheet(!sheetOpen);
   suppressClick = false;
 });
-for (const button of [sheetClose,sheetBackdrop]) {
-  button.addEventListener('click',event=>{
-    const swipeClick=button===sheetClose && suppressClick && event.detail>0;
-    suppressClick=false;
-    if (!swipeClick) setSheet(false);
-  });
-}
+sheetClose.addEventListener('click',event=>{
+  const swipeClick=suppressClick && event.detail>0;
+  suppressClick=false;
+  if (!swipeClick) setSheet(false);
+});
 
 let headerPointer;
 sheetHeader.addEventListener('click',event=>{
@@ -3541,6 +3588,9 @@ function revealSheetInput() {
 }
 sheetScroll.addEventListener('focusin',revealSheetInput);
 
+new ResizeObserver(([entry])=>{
+  sky.style.setProperty('--sheet-height',entry.target.offsetHeight+'px');
+}).observe(sheet);
 new ResizeObserver(([entry]) => {
   ({width, height} = entry.contentRect);
   const ratio = Math.min(window.devicePixelRatio || 1, 2);

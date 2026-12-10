@@ -9,8 +9,8 @@
   <link rel="icon" href="./icons/favicon.png?v=round1" type="image/png" sizes="32x32">
   <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" sizes="180x180">
   <link rel="manifest" href="./manifest.webmanifest?v=round1">
-  <link rel="stylesheet" href="./style.css?v=custom-edit1">
-  <script type="module" src="./atlas.mjs?v=custom-edit1"></script>
+  <link rel="stylesheet" href="./style.css?v=custom-controls2">
+  <script type="module" src="./atlas.mjs?v=custom-controls2"></script>
 </head>
 <body>
 <div id="viewport">
@@ -25,7 +25,7 @@
       <option value="sky">星空・星座</option>
       <option value="galaxy" id="view-galaxy" hidden disabled>天の川銀河</option>
     </select>
-    <a class="hercules-return" id="hercules-return" href="/HERCULES/" hidden>← ヘラクレスに戻る</a>
+    <a class="hercules-return" id="hercules-return" href="/HERCULES/" target="_top" hidden>← ヘラクレスに戻る</a>
   </header>
   <details class="event-panel" id="events-panel" hidden>
     <summary>現象履歴 <span id="impact-note" aria-live="polite" hidden></span></summary>
@@ -70,7 +70,7 @@
           <img id="object-photo" loading="lazy" decoding="async" referrerpolicy="no-referrer" alt="">
         </a>
         <small id="object-credit" hidden></small>
-        <canvas id="object-star-surface" width="360" height="240" role="img" aria-label="恒星の光球の模式図" style="width:100%;height:auto" hidden></canvas>
+        <canvas id="object-star-surface" width="360" height="240" role="img" aria-label="恒星の光球の模式図" hidden></canvas>
         <button id="object-star-space" type="button" hidden>恒星空間で位置を見る</button>
       </aside>
       <aside class="body-hud" id="body-hud" aria-label="選択した天体の情報" hidden>
@@ -96,7 +96,6 @@
       </div>
     </div>
 
-    <button type="button" class="sheet-backdrop" id="sheet-backdrop" aria-label="設定を閉じる" tabindex="-1" hidden></button>
     <section class="sheet" id="sheet" aria-label="ATLASの操作と設定">
       <div class="sheet-header" id="sheet-header">
         <button class="sheet-handle" type="button" id="sheet-handle" aria-label="操作・設定" aria-expanded="false" aria-controls="sheet-content">
@@ -122,7 +121,16 @@
         </div>
         <p class="status" id="status" role="status" hidden></p>
         <div class="sheet-scroll" id="sheet-scroll">
-          <div class="inspector-head" id="sheet-body-picker" hidden><h2>天体を選択</h2><div id="bodies" class="bodies" role="group" aria-label="天体"></div></div>
+          <div class="inspector-head" id="sheet-body-picker" hidden><h2>天体を選択</h2><div id="bodies" class="bodies" role="group" aria-label="天体"></div>
+            <div id="custom-picker" hidden>
+              <h3>カスタム天体</h3>
+              <div id="custom-bodies" class="bodies" role="group" aria-label="カスタム天体"></div>
+              <div id="custom-body-actions" class="catalog-actions" hidden>
+                <button type="button" id="picker-edit-custom" aria-haspopup="dialog">編集</button>
+                <button type="button" id="picker-delete-custom">削除</button>
+              </div>
+            </div>
+          </div>
           <section role="tabpanel" class="sheet-panel" id="panel-playback" aria-labelledby="tab-playback">
             <div class="controls playback-controls">
               <div class="playback-row">
