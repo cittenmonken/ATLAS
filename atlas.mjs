@@ -9,7 +9,7 @@ import {DEFAULT_OBSERVER,localObserver,observerAxes,sunAltitude,skyPeriod,horizo
 import {DEFAULT_ENVIRONMENT,PHYSICAL_CONSTANTS,equilibriumTemperature,modelIssue,validConstants,validEnvironment} from './environment.mjs?v=settings3';
 import {probes} from './probes.mjs?v=horizons1';
 import {planetState} from './ephemeris.mjs?v=2';
-import {CUSTOM_LIMITS,CUSTOM_LOOKS,circularVelocity,drawCustomSphere,launchVelocity,screenPlanePoint,validCustomBody} from './playground.mjs?v=4';
+import {CUSTOM_LIMITS,CUSTOM_LOOKS,circularVelocity,drawCustomSphere,launchVelocity,screenPlanePoint,validCustomBody} from './playground.mjs?v=5';
 import {initializeTracers} from './tracers.mjs?v=observations1';
 import {DAY, JST, MIN, MAX, LONG_MAX, TAU, planets, elements, nominalErrors, orbitPoint, position} from './orbits.mjs?v=observations1';
 
@@ -28,6 +28,7 @@ import {moonSpinDays,moonSurfaceGravity,observationalPhysical,orbitalPeriod,rend
 
 const get = id => document.getElementById(id);
 get('hercules-return').hidden=new URLSearchParams(location.search).get('from')!=='hercules';
+const sceneModes = get('scene-modes');
 const sky = get('sky');
 const canvas = get('map');
 const globeCanvas = get('globes');
@@ -1364,8 +1365,7 @@ function draw() {
   if (!width || !height || !orbits) return;
   followTarget();
   const axes = camera(yaw,elevation);
-  const nav=get('scene-modes');
-  const headerHeight=(nav.offsetTop ?? 0)+nav.offsetHeight
+  const headerHeight=get('atlas-header').offsetHeight
     +(get('events-panel').hidden ? 0 : (get('events-panel').querySelector?.('summary')?.offsetHeight ?? 35)+8);
   get('body-hud').style.setProperty('--top-controls-height',headerHeight+'px');
   viewFrame = sceneFrame(width,height,headerHeight+8,wideScreen?.matches ? 58 : get('sheet-header').offsetHeight+68);
@@ -1663,6 +1663,7 @@ function updateHud(values,name=bodyName(selected.id)) {
   const hud = get('body-hud');
   hud.hidden = !showBodyHud || viewMode!=='solar';
   if (hud.hidden) return;
+  get('edit-custom-body').hidden = Boolean(moonSystem) || !createdBodies.has(selected.id) || !getState(selected)?.active;
   if (getState(selected)?.active === false) name += '（消滅）';
   fieldValue('hud-name',name);
   fieldValue('hud-time',new Date(time+JST).toISOString().slice(0,19).replace('T',' ')+' JST');
@@ -1691,7 +1692,8 @@ function update() {
   get('moon-view').textContent = moonSystem ? '軌道に戻る' : '天体の衛星へ';
   get('exit-focus').hidden = viewMode!=='galaxy' && (viewMode!=='solar' || (!focus && !moonSystem && !trackingView));
   get('exit-focus').textContent = viewMode==='galaxy' ? '← 太陽系に戻る' : moonCloseup ? '← 衛星系に戻る' : '← 拡大前に戻る';
-  for (const name of ['solar','earth','stars','sky']) get('view-'+name).setAttribute('aria-pressed',String(name===viewMode || name==='solar' && viewMode==='galaxy'));
+  get('view-galaxy').hidden = viewMode!=='galaxy';
+  if (sceneModes.value !== viewMode) sceneModes.value = viewMode;
   get('observer-time').disabled=Boolean(experiment);
   get('observer-now').disabled=Boolean(experiment);
   get('view-earth').disabled = !bodyVector(earth) && Boolean(experiment);
@@ -2547,13 +2549,12 @@ get('solar-milky-way').addEventListener('click',()=>{
 });
 
 
-for (const name of ['solar','earth','stars','sky']) {
-  get('view-'+name).addEventListener('click',()=>{
-    if (name==='solar' && viewMode==='galaxy') {enterSolarFromGalaxy();return;}
-    setScene(name);
-    update();
-  });
-}
+sceneModes.addEventListener('change',()=>{
+  const next=sceneModes.value;
+  if (next==='solar' && viewMode==='galaxy') {enterSolarFromGalaxy();return;}
+  setScene(next);
+  update();
+});
 get('center-body').addEventListener('click',()=>{
   setScene('solar');
   if (moonSystem) closeMoonSystem();
@@ -2895,9 +2896,13 @@ get('date').addEventListener('focus', () => {
 const pointers = new Map();
 let moved = false;
 const playground = get('playground-dialog');
+const playgroundForm = get('playground-form');
 const coordinateFields = ['custom-x','custom-y','custom-z'];
 const velocityFields = ['custom-vx','custom-vy','custom-vz'];
 const readVector = fields => fields.map(id=>get(id).valueAsNumber);
+const customFields = ['custom-name','custom-look','custom-mass','custom-radius','black-hole-radius',...coordinateFields,...velocityFields];
+let editingBody;
+let creationDraft;
 
 function stopSketch() {
   orbitSketch=undefined;
@@ -2905,13 +2910,39 @@ function stopSketch() {
   draw();
 }
 
-function openPlayground() {
-  updateCustomRadius();
+function openPlayground(body) {
   if (orbitSketch) stopSketch();
+  if (body) {
+    const state=getState(body);
+    if (!state?.active) return;
+    setRunning(false);
+    creationDraft ??= customFields.map(id=>get(id).value);
+    const center=getState(sun);
+    const position=relativeTo(state.p,center.p);
+    const velocity=relativeTo(state.v,center.v).map(value=>value*AU_KM/86400);
+    const values=[body.name,body.look,state.mass*1e24,state.radius,'',...position,...velocity];
+    customFields.forEach((id,i)=>{get(id).value=String(values[i]);});
+  } else if (creationDraft) {
+    customFields.forEach((id,i)=>{get(id).value=creationDraft[i];});
+    creationDraft=undefined;
+  }
+  editingBody=body;
+  playgroundForm.noValidate=Boolean(body);
+  get('custom-sketch-controls').hidden=Boolean(body);
+  fieldValue('playground-title',body?'カスタム天体を編集':'宇宙遊泳');
+  fieldValue('custom-position-label',body?'太陽を基準にした位置（au）':'初期位置（au）');
+  fieldValue('custom-velocity-label',body?'太陽を基準にした速度（km/s）':'初速度（km/s）');
+  fieldValue('custom-circular',body?'円軌道の速度を使う':'円軌道の初速度を使う');
+  fieldValue('custom-submit',body?'変更を保存':'天体を配置');
+  updateCustomRadius();
   fieldValue('custom-status','');
   playground.showModal();
 }
-get('playground-settings').addEventListener('click',openPlayground);
+get('playground-settings').addEventListener('click',()=>openPlayground());
+get('edit-custom-body').addEventListener('click',()=>{
+  const body=createdBodies.get(selected.id);
+  if (body) openPlayground(body);
+});
 get('custom-close').addEventListener('click',()=>playground.close());
 get('orbit-sketch-cancel').addEventListener('click',()=>{
   stopSketch();
@@ -3017,7 +3048,7 @@ get('custom-circular').addEventListener('click',()=>{
   fieldValue('custom-status','太陽と作成天体の二体近似で、円軌道の初速度を設定しました。');
 });
 
-get('playground-form').addEventListener('submit',event=>{
+playgroundForm.addEventListener('submit',event=>{
   event.preventDefault();
   const name=get('custom-name').value.trim();
   const look=get('custom-look').value;
@@ -3026,35 +3057,62 @@ get('playground-form').addEventListener('submit',event=>{
     : {mass:customMass.valueAsNumber,radius:get('custom-radius').valueAsNumber};
   const position=readVector(coordinateFields);
   const velocity=readVector(velocityFields);
-  if (!validCustomBody({name,look,mass,radius,position,velocity})) {
+  const existing=editingBody && getState(editingBody);
+  if (editingBody && !existing?.active) {
+    fieldValue('custom-status','この天体は編集できなくなりました。');
+    return;
+  }
+  const state=experiment ?? startExperiment(bodies,time);
+  const center=state.bodies[0];
+  const prior=existing && {look:editingBody.look,mass:existing.mass*1e24,radius:existing.radius,
+    position:relativeTo(existing.p,center.p),velocity:relativeTo(existing.v,center.v).map(value=>value*AU_KM/86400)};
+  if (!validCustomBody({name,look,mass,radius,position,velocity},prior)) {
     fieldValue('custom-status','質量・半径・名前を確認してください。位置は原点から1,000万 au以内、初速は60,000 km/s以下です。');
     return;
   }
-  if (createdBodies.size>=CUSTOM_LIMITS.count) {
+  if (!existing && createdBodies.size>=CUSTOM_LIMITS.count) {
     fieldValue('custom-status','配置できる天体は16個です。「標準モデルに戻す」を使うと作成済みの天体を消去できます。');
     return;
   }
-  const id='atlas-custom-'+ ++createdSequence;
-  const body={id,name,look,en:'宇宙遊泳で作成',color:CUSTOM_LOOKS[look]};
-  const state=experiment ?? startExperiment(bodies,time);
-  state.environment=environment;
-  if (!state.tracers) state.tracers=initializeTracers(state,AU_KM);
-  const center=state.bodies[0];
-  const candidate={id,mass:mass/1e24,radius,active:true,custom:true,kind:isBlackHole?'black-hole':undefined,
-    p:position.map((value,i)=>value+center.p[i]),
-    v:velocity.map((value,i)=>value*86400/AU_KM+center.v[i])};
-  const overlap=state.bodies.find(entry=>entry.active
-    && Math.hypot(...entry.p.map((value,i)=>value-candidate.p[i]))*AU_KM<entry.radius+candidate.radius);
+  const id=existing?.id ?? 'atlas-custom-'+(createdSequence+1);
+  const positionChanged=!prior || position.some((value,i)=>value!==prior.position[i]);
+  const velocityChanged=!prior || velocity.some((value,i)=>value!==prior.velocity[i]);
+  const sameMass=prior && mass===prior.mass;
+  const sameBlackHole=isBlackHole && prior?.look==='black-hole' && sameMass && !hasBlackHoleRadius();
+  const candidate={...existing,id,mass:sameMass ? existing.mass : mass/1e24,
+    radius:sameBlackHole ? existing.radius : radius,active:true,custom:true,kind:isBlackHole?'black-hole':undefined,
+    p:positionChanged ? position.map((value,i)=>value+center.p[i]) : existing.p,
+    v:velocityChanged ? velocity.map((value,i)=>value*86400/AU_KM+center.v[i]) : existing.v};
+  const overlap=(positionChanged || existing.radius!==candidate.radius) && state.bodies.find(entry=>entry.active
+    && entry.id!==id && Math.hypot(...entry.p.map((value,i)=>value-candidate.p[i]))*AU_KM<entry.radius+candidate.radius);
   if (overlap) {
-    fieldValue('custom-status',bodyName(overlap.id)+'と初期位置が重なっています。中心間の距離を広げてください。');
+    fieldValue('custom-status',bodyName(overlap.id)+'と位置が重なっています。中心間の距離を広げてください。');
     return;
   }
-  const issue=modelIssue({...state,bodies:[...state.bodies,candidate]});
+  const nextBodies=existing ? state.bodies.map(entry=>entry===existing ? candidate : entry) : [...state.bodies,candidate];
+  const issue=modelIssue({...state,environment,bodies:nextBodies});
   if (issue) {
-    playground.close();
-    showCalculationIssue(issue);
+    if (existing) fieldValue('custom-status',calculationMessages[issue]);
+    else {
+      playground.close();
+      showCalculationIssue(issue);
+    }
     return;
   }
+  if (existing) {
+    Object.assign(existing,candidate);
+    Object.assign(editingBody,{name,look,color:CUSTOM_LOOKS[look]});
+    quickOptions.get(id).textContent=name;
+    if (positionChanged) trails.set(id,[[...candidate.p]]);
+    playground.close();
+    selectBody(editingBody);
+    fieldValue('experiment-result',name+'の変更を保存しました。');
+    return;
+  }
+  const body={id,name,look,en:'宇宙遊泳で作成',color:CUSTOM_LOOKS[look]};
+  createdSequence++;
+  state.environment=environment;
+  state.tracers ??= initializeTracers(state,AU_KM);
   state.bodies.push(candidate);
   experiment=state;
   createdBodies.set(id,body);

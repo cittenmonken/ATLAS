@@ -9,23 +9,24 @@
   <link rel="icon" href="./icons/favicon.png?v=round1" type="image/png" sizes="32x32">
   <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" sizes="180x180">
   <link rel="manifest" href="./manifest.webmanifest?v=round1">
-  <link rel="stylesheet" href="./style.css?v=hercules-zoom1">
-  <script type="module" src="./atlas.mjs?v=hercules-zoom1"></script>
+  <link rel="stylesheet" href="./style.css?v=custom-edit1">
+  <script type="module" src="./atlas.mjs?v=custom-edit1"></script>
 </head>
 <body>
 <div id="viewport">
   <div class="top-controls" id="top-controls">
-  <header class="top">
+  <header class="top" id="atlas-header">
     <a class="brand" href="./" aria-label="ATLAS ホーム"><img src="./icons/icon-192.png?v=round1" alt="" width="44" height="44">ATLAS</a>
     <div class="heading"><h1>3D太陽系シミュレーター</h1><span>千葉工業大学 文化会 天文研究部</span></div>
-  </header>
-  <nav class="scene-modes" id="scene-modes" aria-label="表示空間">
-    <button type="button" id="view-solar" aria-pressed="true">太陽系</button>
-    <button type="button" id="view-earth" aria-pressed="false">地球視点</button>
-    <button type="button" id="view-stars" aria-pressed="false">恒星空間</button>
-    <button type="button" id="view-sky" aria-pressed="false">星空・星座</button>
+    <select class="scene-modes" id="scene-modes" aria-label="表示空間">
+      <option value="solar">太陽系</option>
+      <option value="earth" id="view-earth">地球視点</option>
+      <option value="stars">恒星空間</option>
+      <option value="sky">星空・星座</option>
+      <option value="galaxy" id="view-galaxy" hidden disabled>天の川銀河</option>
+    </select>
     <a class="hercules-return" id="hercules-return" href="/HERCULES/" hidden>← ヘラクレスに戻る</a>
-  </nav>
+  </header>
   <details class="event-panel" id="events-panel" hidden>
     <summary>現象履歴 <span id="impact-note" aria-live="polite" hidden></span></summary>
     <div class="event-panel-content">
@@ -82,6 +83,7 @@
           <div><dt>公転周期</dt><dd id="hud-period"></dd></div>
           <div><dt>自転周期</dt><dd id="hud-spin"></dd></div>
         </dl>
+        <button type="button" id="edit-custom-body" aria-haspopup="dialog" hidden>天体を編集</button>
       </aside>
       <div class="quick-zoom" id="quick-zoom">
         <button type="button" id="exit-focus" hidden>← 全体に戻る</button>
@@ -351,22 +353,24 @@
             <input id="black-hole-radius" type="number" step="any" inputmode="decimal" placeholder="空欄なら質量から計算" aria-describedby="custom-physics" disabled>
           </label>
         </div>
-        <fieldset><legend>初期位置（au）</legend><div class="playground-vector">
+        <fieldset><legend id="custom-position-label">初期位置（au）</legend><div class="playground-vector">
           <label class="field">X<input id="custom-x" type="number" step="any" value="1.5" required></label>
           <label class="field">Y<input id="custom-y" type="number" step="any" value="0" required></label>
           <label class="field">Z<input id="custom-z" type="number" step="any" value="0" required></label>
         </div></fieldset>
-        <fieldset><legend>初速度（km/s）</legend><div class="playground-vector">
+        <fieldset><legend id="custom-velocity-label">初速度（km/s）</legend><div class="playground-vector">
           <label class="field">Vx<input id="custom-vx" type="number" step="any" value="0" required></label>
           <label class="field">Vy<input id="custom-vy" type="number" step="any" value="24" required></label>
           <label class="field">Vz<input id="custom-vz" type="number" step="any" value="0" required></label>
         </div></fieldset>
         <p id="custom-physics" class="physical-readout" role="status"></p>
         <button type="button" id="custom-circular">円軌道の初速度を使う</button>
-        <button type="button" id="custom-sketch">画面で初期軌道を描く</button>
-        <p>描いた線の始点と向きから初期条件を設定します。初速の大きさは入力欄の値を使い、その後は重力や衝突で軌道が変わります。</p>
+        <div id="custom-sketch-controls">
+          <button type="button" id="custom-sketch">画面で初期軌道を描く</button>
+          <p>描いた線の始点と向きから初期条件を設定します。初速の大きさは入力欄の値を使い、その後は重力や衝突で軌道が変わります。</p>
+        </div>
         <p id="custom-status" role="status"></p>
-        <div class="playground-actions"><button type="button" id="custom-close">閉じる</button><button type="submit">天体を配置</button></div>
+        <div class="playground-actions"><button type="button" id="custom-close">閉じる</button><button type="submit" id="custom-submit">天体を配置</button></div>
       </form>
     </dialog>
     <dialog class="simulation-dialog" id="reset-time-dialog" aria-labelledby="reset-time-title" aria-describedby="reset-time-description">

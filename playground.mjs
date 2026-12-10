@@ -22,15 +22,18 @@ export function launchVelocity(path,speed) {
   return length ? delta.map(value=>value/length*speed) : null;
 }
 
-export function validCustomBody({mass,radius,position,velocity,look,name}) {
+export function validCustomBody({mass,radius,position,velocity,look,name}, previous) {
   const limits = CUSTOM_LIMITS;
+  const wasRegular=previous && previous.look!=='black-hole';
+  const withinTravelLimits=(vector,prior,limit)=>Math.hypot(...vector)<=limit
+    || (prior && vector.every((value,i)=>value===prior[i]));
   return Boolean(name && Object.hasOwn(CUSTOM_LOOKS,look)
     && (look==='black-hole'
       ? Number.isFinite(mass) && mass>0 && Number.isFinite(radius) && radius>0
-      : mass>=limits.minMass && mass<=limits.maxMass
-        && radius>=limits.minRadius && radius<=limits.maxRadius)
-    && Math.hypot(...position)<=limits.distance
-    && Math.hypot(...velocity)<=limits.speed);
+      : (mass>=limits.minMass && mass<=limits.maxMass || wasRegular && mass===previous.mass)
+        && (radius>=limits.minRadius && radius<=limits.maxRadius || wasRegular && radius===previous.radius))
+    && withinTravelLimits(position,previous?.position,limits.distance)
+    && withinTravelLimits(velocity,previous?.velocity,limits.speed));
 }
 
 export function drawCustomSphere(ctx,mark) {
