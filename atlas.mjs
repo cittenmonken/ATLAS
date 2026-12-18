@@ -27,6 +27,9 @@ import {drawBlackHole,drawBlastFront,drawDebris,drawTransient} from './effects.m
 import {moonSpinDays,moonSurfaceGravity,observationalPhysical,orbitalPeriod,renderSpin,spinDays,surfaceGravity} from './metrics.mjs?v=settings3';
 
 const get = id => document.getElementById(id);
+let extendedGraphics=false;
+try{extendedGraphics=localStorage.getItem('atlas-extended-graphics')==='true'}catch{}
+
 get('hercules-return').hidden=new URLSearchParams(location.search).get('from')!=='hercules';
 const sceneModes = get('scene-modes');
 const sky = get('sky');
@@ -703,7 +706,7 @@ function drawEarthSky(cameraAxes) {
 }
 
 function drawDeepSymbol(entry,x,y,emphasis) {
-  const radius=emphasis?19:10;
+  const radius=(emphasis?19:10)*(extendedGraphics?1.25:1);
   const rgba=a=>'rgba('+entry.tone+','+a+')';
   if (entry.shape==='star') {
     context.fillStyle=rgba(.94);
@@ -728,7 +731,7 @@ function drawDeepSymbol(entry,x,y,emphasis) {
   context.fillStyle=glow;
   context.fillRect(-radius,-radius,radius*2,radius*2);
   if (entry.shape==='cluster' || entry.shape==='globular') {
-    const count=entry.shape==='cluster'?11:26;
+    const count=extendedGraphics?(entry.shape==='cluster'?48:96):(entry.shape==='cluster'?11:26);
     for (let i=0;i<count;i++) {
       const r=(.06+.84*(i/count)**(entry.shape==='globular'?1.7:.58))*radius;
       const t=i*2.39996;
@@ -752,6 +755,15 @@ function drawDeepSymbol(entry,x,y,emphasis) {
     plume.addColorStop(0,'#92bede8b');plume.addColorStop(1,'#92bede00');
     context.fillStyle=plume;
     context.fillRect(-radius,-radius,radius*2,radius*2);
+  }
+  if(extendedGraphics && ['nebula','cloud','disk','ring'].includes(entry.shape)){
+    for(let i=0;i<24;i++){
+      const t=i*2.39996323,r=radius*.76*Math.sqrt((i+.5)/24);
+      const px=Math.cos(t)*r,py=Math.sin(t)*r;
+      const haze=context.createRadialGradient(px,py,0,px,py,radius*.34);
+      haze.addColorStop(0,rgba(.12));haze.addColorStop(1,rgba(0));
+      context.fillStyle=haze;context.fillRect(px-radius*.34,py-radius*.34,radius*.68,radius*.68);
+    }
   }
   context.restore();
 }
@@ -3626,9 +3638,8 @@ sheetScroll.addEventListener('focusin',revealSheetInput);
 new ResizeObserver(([entry])=>{
   sky.style.setProperty('--sheet-height',entry.target.offsetHeight+'px');
 }).observe(sheet);
-new ResizeObserver(([entry]) => {
-  ({width, height} = entry.contentRect);
-  const ratio = Math.min(window.devicePixelRatio || 1, 2);
+function resizeGraphics() {
+  const ratio = Math.min(window.devicePixelRatio || 1, extendedGraphics ? 3 : 2);
   for (const layer of [canvas,globeCanvas,effectsCanvas]) {
     layer.width = Math.round(width * ratio);
     layer.height = Math.round(height * ratio);
@@ -3636,7 +3647,10 @@ new ResizeObserver(([entry]) => {
   context.setTransform(ratio,0,0,ratio,0,0);
   effects.setTransform(ratio,0,0,ratio,0,0);
   update();
-}).observe(sky);
+}
+new ResizeObserver(([entry])=>{({width,height}=entry.contentRect);resizeGraphics()}).observe(sky);
+const graphicsToggle=get('extended-graphics');
+if(graphicsToggle){graphicsToggle.checked=extendedGraphics;graphicsToggle.addEventListener('change',()=>{extendedGraphics=graphicsToggle.checked;try{localStorage.setItem('atlas-extended-graphics',String(extendedGraphics))}catch{}if(width&&height)resizeGraphics()});}
 
 function pinToViewport() {
   const screen = window.visualViewport;
