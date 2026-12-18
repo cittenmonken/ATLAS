@@ -16,7 +16,7 @@ import {DAY, JST, MIN, MAX, LONG_MAX, TAU, planets, elements, nominalErrors, orb
 import {AU_PER_LIGHT_YEAR,camera,DEFAULT_ELEVATION,DEFAULT_YAW,MAX_SOLAR_ZOOM,MAX_ZOOM,SOLAR_UNIT_AU,STELLAR_UNIT_LY,TOP_ELEVATION,
   clipSegment,dot,fitRadiusZoom,panTarget,pixelsPerUnit,projectDisplay,scaleBar,sceneFrame,skyProjection,solarPoint,stellarPoint,solarCamera,solarProjection} from './space.mjs?v=aligned1';
 import {nearbyStars} from './nearby-stars.mjs?v=realspace1';
-import {createGlobes} from './globes.mjs?v=observations1';
+import {createGlobes} from './globes.mjs?v=extended-graphics2';
 import {constellations,eclipticDirection,LIGHT_YEARS_PER_PC,stars as catalogStars,stellarPosition} from './zodiac.mjs?v=catalog1';
 import {belts,beltPoint,forHost,moons,moonPoint,rings,smallBodies,smallOrbit} from './catalog.mjs?v=observations1';
 import {advance, applyProperties, AU_KM, gravityOf, instantaneous,mechanicalEnergy,schwarzschildRadius,LIMITS,orbitEllipse,physical,startExperiment} from './dynamics.mjs?v=newton-warning1';
