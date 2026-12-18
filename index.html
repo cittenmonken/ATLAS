@@ -10,7 +10,7 @@
   <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" sizes="180x180">
   <link rel="manifest" href="./manifest.webmanifest?v=round1">
   <link rel="stylesheet" href="./style.css?v=custom-controls2">
-  <script type="module" src="./atlas.mjs?v=newton-warning1"></script>
+  <script type="module" src="./atlas.mjs?v=extended-graphics1"></script>
 </head>
 <body>
 <div id="viewport">
@@ -173,7 +173,7 @@
             </section>
           </section>
           <section role="tabpanel" class="sheet-panel" id="panel-environment" aria-labelledby="tab-environment" hidden>
-            <div class="model" id="environment">
+            <div class="model" id="environment"><label class="field"><span>拡張グラフィックス（高精細・描画負荷増加）</span><input type="checkbox" id="extended-graphics"></label><p>星団・星雲・銀河の模式描画と画面解像度を強化します。軌道計算には影響しません。</p>
               <form id="environment-form" novalidate>
                 <label class="field">背景温度（K）<input id="environment-temperature" type="number" min="0" max="3000" step="any" value="2.725" required></label>
                 <label class="field">ガスの質量密度（kg/m³）<input id="environment-density" type="number" min="0" max="0.001" step="any" value="0" required></label>
