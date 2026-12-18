@@ -21,7 +21,7 @@ precision highp float;
 precision mediump float;
 #endif
 uniform vec3 uFront, uLight;
-uniform int uBody, uRing;
+uniform int uBody, uRing, uExtended;
 uniform float uSpin;
 uniform vec3 uRingColor, uRingBand, uSurfaceX, uSurfaceY, uPole;
 varying vec3 vPosition;
@@ -126,6 +126,11 @@ void main() {
   vec3 local = vec3(cs*surfaceNormal.x - sn*surfaceNormal.y, sn*surfaceNormal.x + cs*surfaceNormal.y, surfaceNormal.z);
   float facing = max(dot(normal,uFront),0.0);
   vec3 color = surface(local);
+  if (uExtended == 1) {
+    float detail = fractal(local*72.0);
+    float strength = (uBody == 0 || uBody >= 10) ? .18 : .09;
+    color *= 1.0 + strength*(detail-.5);
+  }
   if (uBody == 0 || uBody >= 10) {
     gl_FragColor = vec4(color * (.70+.30*facing),1.0);
     return;
@@ -134,6 +139,12 @@ void main() {
   float intensity = .15 + .85 * pow(light,.68);
   float rim = pow(1.0-facing,4.0) * (.24+.48*light);
   vec3 atmosphere = uBody == 3 ? vec3(.16,.42,.79) : vec3(.26,.35,.43);
+  if (uExtended == 1) {
+    if (uBody == 1) rim = 0.0;
+    else if (uBody == 4) atmosphere = vec3(.55,.25,.12);
+    else if (uBody == 2) atmosphere = vec3(.64,.48,.22);
+    rim *= 1.0 + .35*light;
+  }
   gl_FragColor = vec4(color * intensity + rim * atmosphere,1.0);
 }
 `;
@@ -210,11 +221,12 @@ export function createGlobes(canvas) {
   if (!gl) return null;
   const program = programFor(gl);
   const uniforms = Object.fromEntries(
-    ['Right','Up','Front','Center','Scale','Light','Body','Ring','Spin','RingColor','RingBand','SurfaceX','SurfaceY','Pole']
+    ['Right','Up','Front','Center','Scale','Light','Body','Ring','Spin','RingColor','RingBand','SurfaceX','SurfaceY','Pole','Extended']
       .map(name => [name, gl.getUniformLocation(program, 'u' + name)])
   );
   const points = gl.getAttribLocation(program, 'aPosition');
   const sphere = bufferMesh(gl, mesh(32, 48, spherePoint));
+  const detailedSphere = bufferMesh(gl, mesh(64, 96, spherePoint));
   const planetaryRings = Object.fromEntries(Object.entries(rings).map(([id,spec])=>[id,realRingMeshes(gl,spec)]));
   gl.useProgram(program);
   gl.enableVertexAttribArray(points);
@@ -233,6 +245,8 @@ export function createGlobes(canvas) {
 
   return {
     draw(marks, axes, width, height, spin) {
+      const extended=document.getElementById('extended-graphics')?.checked===true;
+      gl.uniform1i(uniforms.Extended,Number(extended));
       gl.viewport(0, 0, canvas.width, canvas.height);
       gl.clear(gl.COLOR_BUFFER_BIT);
       gl.uniform3fv(uniforms.Right, axes.right);
@@ -249,7 +263,7 @@ export function createGlobes(canvas) {
         gl.uniform3fv(uniforms.SurfaceX,basis?.x ?? [1,0,0]);
         gl.uniform3fv(uniforms.SurfaceY,basis?.y ?? [0,1,0]);
         gl.uniform3fv(uniforms.Pole,basis?.normal ?? [0,0,1]);
-        drawMesh(sphere, false);
+        drawMesh(extended && size>24 ? detailedSphere : sphere, false);
         const ringLayers = planetaryRings[body.id];
         if (ringLayers) {
           gl.uniform3fv(uniforms.RingColor,rings[body.id].tone);
