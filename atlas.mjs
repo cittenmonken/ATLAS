@@ -1314,12 +1314,14 @@ function drawRock(id,x,y,radius,irregular) {
   context.closePath();
   context.clip();
   const shade=context.createRadialGradient(x-radius*.39,y-radius*.3,0,x,y,radius*1.08);
-  shade.addColorStop(0,irregular?'#cbb7a4':'#d6d4ca');
-  shade.addColorStop(.56,irregular?'#7e746a':'#9c9a91');
+  const ice=extendedGraphics&&['europa','enceladus','tethys'].includes(id);
+  const titan=extendedGraphics&&id==='titan';
+  shade.addColorStop(0,titan?'#e8bd79':ice?'#e3edf0':irregular?'#cbb7a4':'#d6d4ca');
+  shade.addColorStop(.56,titan?'#ac7941':ice?'#a6bac6':irregular?'#7e746a':'#9c9a91');
   shade.addColorStop(1,'#211f21');
   context.fillStyle=shade;
   context.fillRect(x-radius*1.04,y-radius*1.04,radius*2.08,radius*2.08);
-  for (let i=0;i<46;i++) {
+  for (let i=0;i<(extendedGraphics?160:46);i++) {
     const angle=sample(i*3)*TAU+yaw, d=Math.sqrt(sample(i*3+1))*.91*radius;
     const px=x+d*Math.cos(angle), py=y+d*Math.sin(angle);
     const crater=radius*(.012+sample(i*3+2)**2*.095);
