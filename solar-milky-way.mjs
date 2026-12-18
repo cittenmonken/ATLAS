@@ -32,10 +32,11 @@ export function createSolarMilkyWay() {
   return (context,axes,view,width,height)=>{
     const {right,up,front}=axes;
     const {cx,cy,focal}=view;
-    const projection=[...right,...up,...front,cx,cy,focal,width,height];
+    const extended=document.getElementById('extended-graphics')?.checked===true;
+    const projection=[...right,...up,...front,cx,cy,focal,width,height,extended];
     if (!previousProjection || projection.some((value,i)=>value!==previousProjection[i])) {
       previousProjection=projection;
-      const scale=250/Math.max(width,height);
+      const scale=(extended?420:250)/Math.max(width,height);
       const columns=Math.max(1,Math.round(width*scale)), rows=Math.max(1,Math.round(height*scale));
       if (canvas.width!==columns || canvas.height!==rows || !pixels) {
         canvas.width=columns;
@@ -65,7 +66,13 @@ export function createSolarMilkyWay() {
           data[index]=125+67*warmth;
           data[index+1]=148+24*warmth;
           data[index+2]=188-30*warmth;
-          data[index+3]=255*milkyWayIntensity(longitude,latitude);
+          let intensity=milkyWayIntensity(longitude,latitude);
+          if(extended){
+            const filament=Math.sin(67*longitude+19*latitude+2*Math.sin(13*longitude))*Math.cos(93*latitude-11*longitude);
+            const fine=Math.sin(153*longitude+71*latitude)*Math.cos(121*latitude-39*longitude);
+            intensity*=.94+.13*filament+.05*fine;
+          }
+          data[index+3]=255*intensity;
         }
       }
       layer.putImageData(pixels,0,0);
