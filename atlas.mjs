@@ -3,7 +3,7 @@ import {createLocalStarMap,decodeLocalStars,drawStellarSurface,starInSky} from '
 import {daysFromTdbEpoch} from './time-scale.mjs';
 import {observedStars} from './observed-stars.mjs';
 import {createFaintStarLayer,decodeFaintStars,solarStarCount} from './faint-stars.mjs?v=3';
-import {createSolarMilkyWay,solarOverview} from './solar-milky-way.mjs?v=2';
+import {createSolarMilkyWay,solarOverview} from './solar-milky-way.mjs?v=extended3';
 import {deepSkyCatalog} from './deep-sky.mjs?v=sky-depth1';
 import {DEFAULT_OBSERVER,localObserver,observerAxes,sunAltitude,skyPeriod,horizonMask,galacticDirection,galaxyStars,galacticAngle,milkyWayGlow,SOLAR_RADIUS_KPC} from './observer.mjs?v=galaxy1';
 import {DEFAULT_ENVIRONMENT,PHYSICAL_CONSTANTS,equilibriumTemperature,modelIssue,validConstants,validEnvironment} from './environment.mjs?v=newton-warning1';
